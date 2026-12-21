@@ -21,6 +21,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.ScrollView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -54,6 +59,8 @@ class FloatingKatyaService : Service() {
     private var touchView: View? = null
     private var touchParams: WindowManager.LayoutParams? = null
     private var actionMenuView: View? = null
+    private var floatingChatView: View? = null
+    private var floatingChatInput: EditText? = null
     private val dismissActionMenu = Runnable { removeActionMenu() }
     private var tts: TextToSpeech? = null
     @Volatile private var ttsReady = false
@@ -279,23 +286,23 @@ class FloatingKatyaService : Service() {
             )
         )
 
-        // Detecta el teclado del sistema sin capturar ni leer lo que el usuario escribe.
-        root.viewTreeObserver.addOnGlobalLayoutListener {
-            if (!root.isAttachedToWindow) return@addOnGlobalLayoutListener
-            val visibleFrame = Rect()
-            root.getWindowVisibleDisplayFrame(visibleFrame)
-            val densityNow = resources.displayMetrics.density.coerceAtLeast(1f)
-            val hiddenHeight = root.rootView.height - visibleFrame.height()
-            val isKeyboardOpen = hiddenHeight > (180f * densityNow)
-            if (isKeyboardOpen != keyboardVisible) {
-                keyboardVisible = isKeyboardOpen
+        // Recibe el estado del teclado desde los insets de Android; nunca lee lo que se escribe.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val imeType = WindowInsetsCompat.Type.ime()
+            val visible = insets.isVisible(imeType)
+            val imeHeightPx = insets.getInsets(imeType).bottom
+            if (visible != keyboardVisible) {
+                keyboardVisible = visible
+                if (visible) removeActionMenu()
+                val densityNow = resources.displayMetrics.density.coerceAtLeast(1f)
                 dispatchToCharacter(
                     "katya:keyboard",
                     JSONObject()
-                        .put("open", isKeyboardOpen)
-                        .put("height", if (isKeyboardOpen) (hiddenHeight / densityNow).toDouble() else 0)
+                        .put("open", visible)
+                        .put("height", if (visible) (imeHeightPx / densityNow).toDouble() else 0)
                 )
             }
+            insets
         }
 
         val visual = WindowManager.LayoutParams(
@@ -420,8 +427,10 @@ class FloatingKatyaService : Service() {
                             .put("vy", velocityY.toDouble())
                     )
                 } else if (event.actionMasked == MotionEvent.ACTION_UP) {
-                    showActionMenu()
-                    dispatchToCharacter("katya:menu-open", JSONObject())
+                    if (!keyboardVisible && floatingChatView == null) {
+                        showActionMenu()
+                        dispatchToCharacter("katya:menu-open", JSONObject())
+                    }
                 }
                 return true
             }
@@ -430,6 +439,7 @@ class FloatingKatyaService : Service() {
     }
 
     private fun showActionMenu() {
+        if (keyboardVisible || floatingChatView != null) return
         removeActionMenu()
         val density = resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
@@ -462,7 +472,7 @@ class FloatingKatyaService : Service() {
             setPadding(dp(12), dp(5), dp(12), dp(8))
         }
         panel.addView(title)
-        item("Escribirle") { openMainAction(MainActivity.ACTION_OPEN_CHAT) }
+        item("Escribirle") { showFloatingChat() }
         item("Hablar") { startVoiceCapture() }
         item("¿Ves mi pantalla? · Próximamente", enabled = false)
 
@@ -501,6 +511,194 @@ class FloatingKatyaService : Service() {
         actionMenuView = null
     }
 
+    private fun showFloatingChat() {
+        removeActionMenu()
+        val existing = floatingChatView
+        if (existing != null && existing.isAttachedToWindow) {
+            floatingChatInput?.requestFocus()
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+            floatingChatInput?.postDelayed({
+                floatingChatInput?.let { imm.showSoftInput(it, InputMethodManager.SHOW_IMPLICIT) }
+            }, 180L)
+            return
+        }
+
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(25, 19, 40))
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), Color.rgb(137, 100, 195))
+            }
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val heading = TextView(this).apply {
+            text = "Katya · chat flotante"
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            setPadding(dp(4), dp(5), dp(4), dp(10))
+        }
+        header.addView(heading, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val close = TextView(this).apply {
+            text = "✕"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(4), dp(8), dp(10))
+            setOnClickListener { removeFloatingChat() }
+        }
+        header.addView(close)
+        panel.addView(header)
+
+        val log = TextView(this).apply {
+            text = "Katya: ¡Holis! ¿Qué hacemos? ✨"
+            textSize = 14f
+            setTextColor(Color.rgb(239, 231, 255))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setTextIsSelectable(true)
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(log, ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(38, 29, 58))
+                cornerRadius = dp(12).toFloat()
+            }
+        }
+        panel.addView(scroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(205), 1f
+        ))
+
+        val inputRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        val input = EditText(this).apply {
+            hint = "Escribile a Katya…"
+            setHintTextColor(Color.rgb(170, 157, 190))
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            maxLines = 3
+            minLines = 1
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(47, 37, 68))
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), Color.rgb(95, 75, 125))
+            }
+        }
+        inputRow.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
+        val send = TextView(this).apply {
+            text = "Enviar"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(116, 69, 190))
+                cornerRadius = dp(12).toFloat()
+            }
+        }
+        inputRow.addView(send, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)
+        ).apply { leftMargin = dp(7) })
+        panel.addView(inputRow)
+
+        fun appendLine(who: String, message: String) {
+            log.append("\n\n$who: $message")
+            scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        }
+        fun sendMessage() {
+            val message = input.text?.toString()?.trim().orEmpty()
+            if (message.isBlank()) return
+            input.text?.clear()
+            appendLine("Vos", message)
+            send.isEnabled = false
+            send.alpha = .55f
+            Thread({
+                try {
+                    val reply = KatyaDeviceIdentity.chat(message)
+                    handler.post {
+                        appendLine("Katya", reply)
+                        dispatchToCharacter("katya:speak", JSONObject().put("text", reply.take(1200)))
+                        send.isEnabled = true
+                        send.alpha = 1f
+                    }
+                } catch (error: Exception) {
+                    val errorText = error.message?.take(180) ?: "No pude conectar con Katya Brain."
+                    handler.post {
+                        appendLine("Katya", errorText)
+                        send.isEnabled = true
+                        send.alpha = 1f
+                    }
+                }
+            }, "katya-floating-text-chat").start()
+        }
+        send.setOnClickListener { sendMessage() }
+        input.setOnEditorActionListener { _, actionId, event ->
+            val enter = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND ||
+                (event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER &&
+                    event?.action == android.view.KeyEvent.ACTION_DOWN)
+            if (enter) { sendMessage(); true } else false
+        }
+
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
+        val width = dp(310).coerceAtMost(screenWidth - dp(20))
+        val params = WindowManager.LayoutParams(
+            width,
+            dp(360),
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = (touchDownX * density - width / 2).toInt()
+                .coerceIn(0, (screenWidth - width).coerceAtLeast(0))
+            y = (touchDownY * density - dp(390)).toInt()
+                .coerceIn(dp(24), (screenHeight - dp(380)).coerceAtLeast(dp(24)))
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+        }
+        floatingChatView = panel
+        floatingChatInput = input
+        try {
+            windowManager.addView(panel, params)
+            input.requestFocus()
+            input.postDelayed({
+                val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+                imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+            }, 220L)
+        } catch (_: Exception) {
+            floatingChatView = null
+            floatingChatInput = null
+            dispatchToCharacter("katya:speak", JSONObject().put("text", "No pude abrir el chat flotante."))
+        }
+    }
+
+    private fun removeFloatingChat() {
+        val input = floatingChatInput
+        try {
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+            input?.let { imm.hideSoftInputFromWindow(it.windowToken, 0) }
+        } catch (_: Exception) {}
+        floatingChatView?.let { view ->
+            try { if (view.isAttachedToWindow) windowManager.removeView(view) } catch (_: Exception) {}
+        }
+        floatingChatView = null
+        floatingChatInput = null
+    }
+
     private fun startVoiceCapture() {
         removeActionMenu()
         try {
@@ -534,6 +732,7 @@ class FloatingKatyaService : Service() {
 
     private fun stopFloating() {
         removeActionMenu()
+        removeFloatingChat()
         floatingWebView?.apply {
             removeJavascriptInterface("KatyaNative")
             stopLoading()
