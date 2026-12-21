@@ -96,7 +96,7 @@ function setState(s){
 function pickNext(){
   if(ch.st==='sit'&&Math.random()<.35)return setState('sleep');
   const r=Math.random()*100;
-  if(performance.now()/1000-lastAct>AFK_S){const a=Math.random();return setState(a<.4?'dance':a<.7?'sleep':'jump')}
+  if(performance.now()/1000-lastAct>AFK_S){const a=Math.random();return setState(a<.38?'walk':a<.58?'climb':a<.79?'dance':'sleep')}
   setState(r<30?'walk':r<45?'sit':r<57?'jump':r<70?'climb':r<80?'dance':'idle');
 }
 
@@ -487,10 +487,12 @@ const act=()=>{const T=performance.now()/1000,was=T-lastAct>AFK_S;lastAct=T;if(w
 ['pointermove','pointerdown','keydown','touchstart','scroll','wheel'].forEach(ev=>addEventListener(ev,act,{passive:true}));
 let overlayDragging=false;
 addEventListener('katya:overlay-tap',()=>{
+  act();
   dispatchEvent(new CustomEvent('katya:open-chat'));SFX.tap();
   spawn('♥',ch.x,gY-125*S,0,-35);
 });
 addEventListener('katya:overlay-drag-start',()=>{
+  act();
   overlayDragging=true;SFX.grab();setState('drag');
 });
 addEventListener('katya:overlay-drag-move',e=>{
@@ -502,6 +504,7 @@ addEventListener('katya:overlay-drag-move',e=>{
 });
 addEventListener('katya:overlay-drag-end',e=>{
   if(!overlayDragging)return;
+  act();
   overlayDragging=false;
   const d=e.detail||{};
   if(!d.moved){dispatchEvent(new CustomEvent('katya:overlay-tap'));return}
@@ -541,6 +544,7 @@ function release(){
 }
 hit.addEventListener('pointerup',release);hit.addEventListener('pointercancel',release);
 addEventListener('katya:notification',e=>{
+  act();
   const app=(e.detail&&e.detail.app)||'una aplicación';
   setState('happy');
   spawn('✉',ch.x,gY-145*S,0,-48);
@@ -550,7 +554,7 @@ addEventListener('katya:notification',e=>{
   if(voiceEnabled&&window.KatyaNative)window.KatyaNative.speak(notificationText);
 });
 addEventListener('katya:open-chat',()=>speak(LINES[Math.floor(Math.random()*LINES.length)]));
-addEventListener('katya:speak',e=>speak((e.detail&&e.detail.text)||'',e.detail&&e.detail.append));
+addEventListener('katya:speak',e=>{act();speak((e.detail&&e.detail.text)||'',e.detail&&e.detail.append)});
 document.getElementById('x').onclick=()=>document.getElementById('chat').classList.remove('on');
 document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{
   if(b.dataset.s==='throw'){SFX.whoosh();setState('thrown');ch.vx=(Math.random()<.5?-1:1)*rnd(700,1500);ch.vy=rnd(500,1300)}
