@@ -30,11 +30,13 @@ input{width:100%}
 <style>
 html,body{width:100%;height:100%;min-height:100%;overflow:hidden!important;background:transparent!important}
 main{display:none!important}#chat{display:none!important}
+#floatVoice{position:fixed;top:5px;left:5px;z-index:30;padding:5px 8px;border:0;border-radius:9px;background:rgba(70,48,110,.82);color:#fff;font:11px system-ui;pointer-events:auto}
 #c,#k{position:fixed;inset:0;pointer-events:none}
 #hit{position:fixed;touch-action:none}
 </style>
 </head>
 <body>
+<button id="floatVoice" type="button">Voz: sí</button>
 <main>
   <div class="card">
     <h1>Katya Mini · prototipo web</h1>
@@ -463,7 +465,7 @@ addEventListener('katya:notification',e=>{
   setState('happy');
   spawn('✉',ch.x,gY-145*S,0,-48);
   spawn('♥',ch.x+18*S,gY-170*S,18,-58);
-  if(window.KatyaNative)window.KatyaNative.speak('Tenés una notificación de '+String(app).slice(0,48));
+  if(voiceEnabled&&window.KatyaNative)window.KatyaNative.speak('Tenés una notificación de '+String(app).slice(0,48));
 });
 addEventListener('katya:open-chat',()=>speak(LINES[Math.floor(Math.random()*LINES.length)]));
 addEventListener('katya:speak',e=>speak((e.detail&&e.detail.text)||'',e.detail&&e.detail.append));
@@ -475,6 +477,8 @@ document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{
 });
 const snd=document.getElementById('snd');
 snd.onclick=()=>{unlock();muted=!muted;snd.textContent=muted?'Sonido: no':'Sonido: sí';if(!muted)setTimeout(()=>SFX.tap(),80)};
+const floatVoice=document.getElementById('floatVoice');
+if(floatVoice)floatVoice.onclick=()=>{voiceEnabled=!voiceEnabled;floatVoice.textContent=voiceEnabled?'Voz: sí':'Voz: no';if(window.KatyaNative)window.KatyaNative.setVoiceEnabled(voiceEnabled)};
 const voiceBtn=document.getElementById('voice');
 voiceBtn.onclick=()=>{voiceEnabled=!voiceEnabled;voiceBtn.textContent=voiceEnabled?'Voz: sí':'Voz: no';if(window.KatyaNative)window.KatyaNative.setVoiceEnabled(voiceEnabled)};
 const inp=document.getElementById('t');
