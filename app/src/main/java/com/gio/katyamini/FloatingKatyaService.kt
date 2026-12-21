@@ -5,6 +5,9 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -27,6 +30,8 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.webkit.WebViewAssetLoader
+import androidx.core.content.ContextCompat
+import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.util.Locale
 import kotlin.random.Random
@@ -34,6 +39,8 @@ import kotlin.random.Random
 class FloatingKatyaService : Service() {
     companion object {
         const val ACTION_STOP = "com.gio.katyamini.action.STOP_FLOATING"
+        @Volatile var isRunning: Boolean = false
+            private set
         private const val CHANNEL_ID = "katya_mini_companion"
         private const val NOTIFICATION_ID = 4201
     }
@@ -47,6 +54,19 @@ class FloatingKatyaService : Service() {
     @Volatile private var voiceEnabled = true
     private val handler = Handler(Looper.getMainLooper())
     private var wanderAnimator: ValueAnimator? = null
+    private var receiverRegistered = false
+    private val notificationReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val appName = intent?.getStringExtra("app_name") ?: "una aplicación"
+            val safeName = JSONObject.quote(appName.take(48))
+            floatingWebView?.post {
+                floatingWebView?.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('katya:notification',{detail:{app:$safeName}}));",
+                    null
+                )
+            }
+        }
+    }
     private val wanderTask = object : Runnable {
         override fun run() {
             val power = getSystemService(POWER_SERVICE) as PowerManager
@@ -61,6 +81,13 @@ class FloatingKatyaService : Service() {
         super.onCreate()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         createNotificationChannel()
+        ContextCompat.registerReceiver(
+            this,
+            notificationReceiver,
+            IntentFilter(KatyaNotificationListener.ACTION_KATYA_NOTIFICATION),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        receiverRegistered = true
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 val engine = tts
@@ -268,6 +295,7 @@ class FloatingKatyaService : Service() {
         windowParams = params
         try {
             windowManager.addView(root, params)
+            isRunning = true
         } catch (_: Exception) {
             floatingRoot = null
             floatingWebView = null
@@ -313,12 +341,17 @@ class FloatingKatyaService : Service() {
             try { windowManager.removeView(it) } catch (_: Exception) {}
         }
         floatingRoot = null
+        isRunning = false
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     override fun onDestroy() {
         stopFloating()
+        if (receiverRegistered) {
+            try { unregisterReceiver(notificationReceiver) } catch (_: Exception) {}
+            receiverRegistered = false
+        }
         tts?.stop()
         tts?.shutdown()
         tts = null
