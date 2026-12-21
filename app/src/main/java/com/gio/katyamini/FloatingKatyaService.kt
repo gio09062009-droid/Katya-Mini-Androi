@@ -614,6 +614,24 @@ class FloatingKatyaService : Service() {
         ).apply { leftMargin = dp(7) })
         panel.addView(inputRow)
 
+        ViewCompat.setOnApplyWindowInsetsListener(panel) { _, insets ->
+            val imeType = WindowInsetsCompat.Type.ime()
+            val visible = insets.isVisible(imeType)
+            val heightPx = insets.getInsets(imeType).bottom
+            if (visible != keyboardVisible) {
+                keyboardVisible = visible
+                if (visible) removeActionMenu()
+                val densityNow = resources.displayMetrics.density.coerceAtLeast(1f)
+                dispatchToCharacter(
+                    "katya:keyboard",
+                    JSONObject()
+                        .put("open", visible)
+                        .put("height", if (visible) (heightPx / densityNow).toDouble() else 0)
+                )
+            }
+            insets
+        }
+
         fun appendLine(who: String, message: String) {
             log.append("\n\n$who: $message")
             scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
@@ -694,6 +712,10 @@ class FloatingKatyaService : Service() {
         } catch (_: Exception) {}
         floatingChatView?.let { view ->
             try { if (view.isAttachedToWindow) windowManager.removeView(view) } catch (_: Exception) {}
+        }
+        if (keyboardVisible) {
+            keyboardVisible = false
+            dispatchToCharacter("katya:keyboard", JSONObject().put("open", false).put("height", 0))
         }
         floatingChatView = null
         floatingChatInput = null
