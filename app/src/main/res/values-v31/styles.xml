@@ -4,6 +4,5 @@
         <item name="android:windowSplashScreenBackground">@color/katya_splash_background</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_katya_splash</item>
         <item name="android:windowSplashScreenIconBackgroundColor">#0E0B1A</item>
-        <item name="android:postSplashScreenTheme">@style/AppTheme.Base</item>
     </style>
 </resources>
