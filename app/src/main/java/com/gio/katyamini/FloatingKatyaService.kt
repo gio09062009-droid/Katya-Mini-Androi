@@ -38,7 +38,7 @@ class FloatingKatyaService : Service() {
         const val ACTION_STOP = "com.gio.katyamini.action.STOP_FLOATING"
         @Volatile var isRunning: Boolean = false
             private set
-        private const val CHANNEL_ID = "katya_mini_companion"
+        private const val CHANNEL_ID = "katya_mini_companion_quiet_v2"
         private const val NOTIFICATION_ID = 4201
     }
 
@@ -109,9 +109,9 @@ class FloatingKatyaService : Service() {
             val channel = android.app.NotificationChannel(
                 CHANNEL_ID,
                 "Katya Mini flotante",
-                android.app.NotificationManager.IMPORTANCE_LOW
+                android.app.NotificationManager.IMPORTANCE_MIN
             ).apply {
-                description = "Indica cuándo la mascota flotante de Katya está activa."
+                description = "Aviso silencioso y minimizado mientras Katya Mini está activa."
             }
             (getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager)
                 .createNotificationChannel(channel)
@@ -141,6 +141,8 @@ class FloatingKatyaService : Service() {
             .setContentText("Katya se mueve libremente por la pantalla.")
             .setContentIntent(openPending)
             .setOngoing(true)
+            .setSilent(true)
+            .setPriority(Notification.PRIORITY_MIN)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Detener", stopPending)
             .build()
 
