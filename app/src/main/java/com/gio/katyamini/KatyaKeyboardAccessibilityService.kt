@@ -6,6 +6,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.graphics.Rect
+import java.text.Normalizer
 
 class KatyaKeyboardAccessibilityService : AccessibilityService() {
     companion object {
@@ -113,7 +114,7 @@ class KatyaKeyboardAccessibilityService : AccessibilityService() {
         if (depth > 18 || !node.isVisibleToUser) return null
         val text = node.text?.toString()?.trim().orEmpty()
         val description = node.contentDescription?.toString()?.trim().orEmpty()
-        if (text.equals(label, ignoreCase = true) || description.equals(label, ignoreCase = true)) {
+        if (normalizeLabel(text) == normalizeLabel(label) || normalizeLabel(description) == normalizeLabel(label)) {
             if (node.isClickable) return node
             var parent = node.parent
             var hops = 0
@@ -157,13 +158,21 @@ class KatyaKeyboardAccessibilityService : AccessibilityService() {
         return null
     }
 
+    private fun normalizeLabel(value: String): String =
+        Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
     private fun isSensitiveAction(label: String): Boolean {
         val normalized = label.lowercase()
         val blocked = listOf(
             "enviar", "send", "publicar", "post", "eliminar", "borrar", "delete",
             "comprar", "buy", "pagar", "pay", "transferir", "transfer",
             "confirmar compra", "suscrib", "cancelar suscripcion", "cerrar cuenta",
-            "remove", "desinstalar", "aceptar pago", "autorizar"
+            "remove", "desinstalar", "aceptar pago", "autorizar", "permitir", "allow",
+            "aceptar", "accept", "dar acceso", "allow while using", "permitir siempre",
+            "permitir una vez", "agregar al carrito", "add to cart", "iniciar sesion", "log in"
         )
         return blocked.any { normalized.contains(it) }
     }
