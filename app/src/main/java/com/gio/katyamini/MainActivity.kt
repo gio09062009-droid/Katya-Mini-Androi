@@ -1,21 +1,36 @@
 package com.gio.katyamini
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
-import android.speech.tts.TextToSpeech
+import android.provider.Settings
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.weight
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.unit.dp
 import androidx.webkit.WebViewAssetLoader
 import java.io.ByteArrayInputStream
 import java.util.Locale
@@ -34,9 +49,7 @@ class MainActivity : ComponentActivity() {
                 val result = engine?.setLanguage(Locale("es", "PY"))
                 if (result == TextToSpeech.LANG_MISSING_DATA ||
                     result == TextToSpeech.LANG_NOT_SUPPORTED
-                ) {
-                    engine?.setLanguage(Locale("es", "ES"))
-                }
+                ) engine?.setLanguage(Locale("es", "ES"))
                 engine?.setSpeechRate(1.0f)
                 engine?.setPitch(1.08f)
                 ttsReady = true
@@ -48,11 +61,27 @@ class MainActivity : ComponentActivity() {
             .build()
 
         setContent {
-            KatyaMiniScreen(
-                assetLoader = assetLoader,
-                onWebViewCreated = { katyaWebView = it }
-            )
+            MaterialTheme {
+                KatyaMiniScreen(
+                    assetLoader = assetLoader,
+                    onWebViewCreated = { katyaWebView = it },
+                    onStartFloating = { startFloatingKatya() },
+                    onStopFloating = { stopService(Intent(this, FloatingKatyaService::class.java)) }
+                )
+            }
         }
+    }
+
+    private fun startFloatingKatya() {
+        if (!Settings.canDrawOverlays(this)) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+            startActivity(intent)
+            return
+        }
+        startForegroundService(Intent(this, FloatingKatyaService::class.java))
     }
 
     private inner class KatyaJavascriptBridge {
@@ -83,52 +112,80 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun KatyaMiniScreen(
         assetLoader: WebViewAssetLoader,
-        onWebViewCreated: (WebView) -> Unit
+        onWebViewCreated: (WebView) -> Unit,
+        onStartFloating: () -> Unit,
+        onStopFloating: () -> Unit
     ) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { context ->
-                WebView(context).apply {
-                    setBackgroundColor(Color.rgb(21, 15, 36))
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = false
-                    settings.allowFileAccess = false
-                    settings.allowContentAccess = false
-                    settings.javaScriptCanOpenWindowsAutomatically = false
-                    settings.setSupportMultipleWindows(false)
-                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    addJavascriptInterface(KatyaJavascriptBridge(), "KatyaNative")
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldInterceptRequest(
-                            view: WebView,
-                            request: WebResourceRequest
-                        ): WebResourceResponse? {
-                            return if (request.url.host == "appassets.androidplatform.net") {
-                                assetLoader.shouldInterceptRequest(request.url)
-                            } else {
-                                WebResourceResponse(
-                                    "text/plain",
-                                    "UTF-8",
-                                    ByteArrayInputStream(ByteArray(0))
-                                )
-                            }
-                        }
-
-                        override fun shouldOverrideUrlLoading(
-                            view: WebView,
-                            request: WebResourceRequest
-                        ): Boolean = request.url.host != "appassets.androidplatform.net"
-                    }
-                    onWebViewCreated(this)
-                    loadUrl("https://appassets.androidplatform.net/assets/katya-mini.html")
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(androidx.compose.ui.graphics.Color(0xFF150F24))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(onClick = onStartFloating) {
+                    Text("Activar mascota flotante")
                 }
-            },
-            update = { onWebViewCreated(it) }
-        )
+                Button(onClick = onStopFloating) {
+                    Text("Detener")
+                }
+            }
+            Text(
+                text = "Si Android solicita permiso para mostrarse sobre otras apps, habilitalo y volvé a tocar Activar.",
+                color = androidx.compose.ui.graphics.Color(0xFFD8CCF5),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+            )
+            AndroidView(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                factory = { context ->
+                    WebView(context).apply {
+                        setBackgroundColor(Color.rgb(21, 15, 36))
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = false
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        settings.javaScriptCanOpenWindowsAutomatically = false
+                        settings.setSupportMultipleWindows(false)
+                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        addJavascriptInterface(KatyaJavascriptBridge(), "KatyaNative")
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldInterceptRequest(
+                                view: WebView,
+                                request: WebResourceRequest
+                            ): WebResourceResponse? {
+                                return if (request.url.host == "appassets.androidplatform.net") {
+                                    assetLoader.shouldInterceptRequest(request.url)
+                                } else {
+                                    WebResourceResponse(
+                                        "text/plain",
+                                        "UTF-8",
+                                        ByteArrayInputStream(ByteArray(0))
+                                    )
+                                }
+                            }
+
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView,
+                                request: WebResourceRequest
+                            ): Boolean = request.url.host != "appassets.androidplatform.net"
+                        }
+                        onWebViewCreated(this)
+                        loadUrl("https://appassets.androidplatform.net/assets/katya-mini.html")
+                    }
+                },
+                update = { onWebViewCreated(it) }
+            )
+        }
     }
 
     override fun onDestroy() {
