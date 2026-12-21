@@ -147,6 +147,34 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun askBrain(text: String) {
+            val message = text.trim().take(4000)
+            if (message.isEmpty()) return
+            Thread({
+                try {
+                    val reply = KatyaDeviceIdentity.chat(message)
+                    val safeReply = JSONObject.quote(reply)
+                    runOnUiThread {
+                        katyaWebView?.evaluateJavascript(
+                            "window.dispatchEvent(new CustomEvent('katya:brain-reply',{detail:{reply:$safeReply}}));",
+                            null
+                        )
+                    }
+                } catch (error: Exception) {
+                    val safeError = JSONObject.quote(
+                        error.message?.take(180) ?: "No se pudo conectar con Katya Brain."
+                    )
+                    runOnUiThread {
+                        katyaWebView?.evaluateJavascript(
+                            "window.dispatchEvent(new CustomEvent('katya:brain-error',{detail:{error:$safeError}}));",
+                            null
+                        )
+                    }
+                }
+            }, "katya-brain-chat").start()
+        }
+
+        @JavascriptInterface
         fun setVoiceEnabled(enabled: Boolean) {
             runOnUiThread {
                 voiceEnabled = enabled
