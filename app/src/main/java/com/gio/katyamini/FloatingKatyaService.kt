@@ -1,26 +1,22 @@
 package com.gio.katyamini
 
-import android.animation.ValueAnimator
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
-import android.content.Intent
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.os.PowerManager
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -28,13 +24,13 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
-import android.widget.TextView
-import androidx.webkit.WebViewAssetLoader
 import androidx.core.content.ContextCompat
+import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.util.Locale
-import kotlin.random.Random
+import kotlin.math.abs
+import kotlin.math.hypot
 
 class FloatingKatyaService : Service() {
     companion object {
@@ -48,32 +44,27 @@ class FloatingKatyaService : Service() {
     private lateinit var windowManager: WindowManager
     private var floatingRoot: FrameLayout? = null
     private var floatingWebView: WebView? = null
-    private var windowParams: WindowManager.LayoutParams? = null
+    private var visualParams: WindowManager.LayoutParams? = null
+    private var touchView: View? = null
+    private var touchParams: WindowManager.LayoutParams? = null
     private var tts: TextToSpeech? = null
     @Volatile private var ttsReady = false
     @Volatile private var voiceEnabled = true
     private val handler = Handler(Looper.getMainLooper())
-    private var wanderAnimator: ValueAnimator? = null
     private var receiverRegistered = false
+    private var touchDownX = 0f
+    private var touchDownY = 0f
+    private var previousX = 0f
+    private var previousY = 0f
+    private var previousTime = 0L
+    private var moved = false
+    private var velocityX = 0f
+    private var velocityY = 0f
+
     private val notificationReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val appName = intent?.getStringExtra("app_name") ?: "una aplicación"
-            val safeName = JSONObject.quote(appName.take(48))
-            floatingWebView?.post {
-                floatingWebView?.evaluateJavascript(
-                    "window.dispatchEvent(new CustomEvent('katya:notification',{detail:{app:$safeName}}));",
-                    null
-                )
-            }
-        }
-    }
-    private val wanderTask = object : Runnable {
-        override fun run() {
-            val power = getSystemService(POWER_SERVICE) as PowerManager
-            if (power.isInteractive && floatingRoot?.isAttachedToWindow == true) {
-                wanderToRandomPosition()
-            }
-            handler.postDelayed(this, Random.nextLong(25_000L, 46_000L))
+            dispatchToCharacter("katya:notification", JSONObject().put("app", appName.take(48)))
         }
     }
 
@@ -109,8 +100,6 @@ class FloatingKatyaService : Service() {
         }
         startAsForeground()
         if (floatingRoot == null) showFloatingKatya()
-        handler.removeCallbacks(wanderTask)
-        handler.postDelayed(wanderTask, Random.nextLong(25_000L, 46_000L))
         return START_STICKY
     }
 
@@ -140,14 +129,15 @@ class FloatingKatyaService : Service() {
             this, 4203, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
-        }.setSmallIcon(android.R.drawable.ic_dialog_info)
+        }
+        val notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Katya Mini está activa")
-            .setContentText("Tu mascota está flotando sobre la pantalla.")
+            .setContentText("Katya se mueve libremente por la pantalla.")
             .setContentIntent(openPending)
             .setOngoing(true)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Detener", stopPending)
@@ -181,11 +171,14 @@ class FloatingKatyaService : Service() {
                 if (!enabled) tts?.stop()
             }
         }
+
+        @JavascriptInterface
+        fun updateHitbox(x: Float, y: Float, width: Float, height: Float) {
+            handler.post { updateTouchWindow(x, y, width, height) }
+        }
     }
 
     private fun showFloatingKatya() {
-        val density = resources.displayMetrics.density
-        fun dp(value: Int) = (value * density).toInt()
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
@@ -225,111 +218,148 @@ class FloatingKatyaService : Service() {
                     request: WebResourceRequest
                 ): Boolean = request.url.host != "appassets.androidplatform.net"
             }
-            loadUrl("https://appassets.androidplatform.net/assets/katya-overlay.html")
         }
-        root.addView(web, FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        ))
+        root.addView(
+            web,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
 
-        val handle = TextView(this).apply {
-            text = "⋮"
-            textSize = 20f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(12).toFloat()
-                setColor(Color.argb(210, 112, 72, 190))
-            }
-            elevation = dp(8).toFloat()
+        val visual = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = 0
+            y = 0
         }
-        val handleParams = FrameLayout.LayoutParams(dp(30), dp(34), Gravity.TOP or Gravity.END)
-        root.addView(handle, handleParams)
 
-        val params = WindowManager.LayoutParams(
-            dp(170),
-            dp(185),
+        val touch = View(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            setOnTouchListener { _, event -> handleMascotTouch(event) }
+        }
+        val density = resources.displayMetrics.density
+        val touchLayout = WindowManager.LayoutParams(
+            (100 * density).toInt(),
+            (145 * density).toInt(),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dp(18)
-            y = dp(150)
+            x = (18 * density).toInt()
+            y = (150 * density).toInt()
         }
-        handle.setOnTouchListener(object : View.OnTouchListener {
-            private var startX = 0f
-            private var startY = 0f
-            private var originX = 0
-            private var originY = 0
-            override fun onTouch(view: View, event: MotionEvent): Boolean {
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        wanderAnimator?.cancel()
-                        handler.removeCallbacks(wanderTask)
-                        startX = event.rawX
-                        startY = event.rawY
-                        originX = params.x
-                        originY = params.y
-                        return true
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        params.x = originX + (event.rawX - startX).toInt()
-                        params.y = originY + (event.rawY - startY).toInt()
-                        try { windowManager.updateViewLayout(root, params) } catch (_: Exception) {}
-                        return true
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        handler.postDelayed(wanderTask, Random.nextLong(25_000L, 46_000L))
-                        return true
-                    }
-                }
-                return false
-            }
-        })
 
         floatingRoot = root
         floatingWebView = web
-        windowParams = params
+        visualParams = visual
+        touchView = touch
+        touchParams = touchLayout
+
         try {
-            windowManager.addView(root, params)
+            windowManager.addView(root, visual)
+            windowManager.addView(touch, touchLayout)
+            web.loadUrl("https://appassets.androidplatform.net/assets/katya-overlay.html")
             isRunning = true
         } catch (_: Exception) {
-            floatingRoot = null
-            floatingWebView = null
             stopFloating()
         }
     }
 
-    private fun wanderToRandomPosition() {
-        val root = floatingRoot ?: return
-        val params = windowParams ?: return
-        val width = resources.displayMetrics.widthPixels
-        val height = resources.displayMetrics.heightPixels
-        val maxX = (width - root.width).coerceAtLeast(1)
-        val maxY = (height - root.height).coerceAtLeast(1)
-        val fromX = params.x
-        val fromY = params.y
-        val toX = Random.nextInt(0, maxX + 1)
-        val toY = Random.nextInt((48 * resources.displayMetrics.density).toInt(), maxY + 1)
-        wanderAnimator?.cancel()
-        wanderAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1_100L
-            addUpdateListener { animator ->
-                val p = animator.animatedValue as Float
-                params.x = (fromX + (toX - fromX) * p).toInt()
-                params.y = (fromY + (toY - fromY) * p).toInt()
-                try { windowManager.updateViewLayout(root, params) } catch (_: Exception) {}
+    private fun updateTouchWindow(x: Float, y: Float, width: Float, height: Float) {
+        val view = touchView ?: return
+        val params = touchParams ?: return
+        if (!view.isAttachedToWindow) return
+        val density = resources.displayMetrics.density
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
+        val newWidth = (width * density).toInt().coerceIn(1, screenWidth)
+        val newHeight = (height * density).toInt().coerceIn(1, screenHeight)
+        val newX = (x * density).toInt().coerceIn(0, (screenWidth - newWidth).coerceAtLeast(0))
+        val newY = (y * density).toInt().coerceIn(0, (screenHeight - newHeight).coerceAtLeast(0))
+        if (abs(params.x - newX) < 2 && abs(params.y - newY) < 2 &&
+            abs(params.width - newWidth) < 2 && abs(params.height - newHeight) < 2
+        ) return
+        params.x = newX
+        params.y = newY
+        params.width = newWidth
+        params.height = newHeight
+        try { windowManager.updateViewLayout(view, params) } catch (_: Exception) {}
+    }
+
+    private fun handleMascotTouch(event: MotionEvent): Boolean {
+        val density = resources.displayMetrics.density.coerceAtLeast(1f)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                touchDownX = event.rawX / density
+                touchDownY = event.rawY / density
+                previousX = touchDownX
+                previousY = touchDownY
+                previousTime = event.eventTime
+                velocityX = 0f
+                velocityY = 0f
+                moved = false
+                return true
             }
-            start()
+            MotionEvent.ACTION_MOVE -> {
+                val x = event.rawX / density
+                val y = event.rawY / density
+                val distance = hypot(x - touchDownX, y - touchDownY)
+                if (!moved && distance > 8f) {
+                    moved = true
+                    dispatchToCharacter("katya:overlay-drag-start", JSONObject())
+                }
+                if (moved) {
+                    val deltaMs = (event.eventTime - previousTime).coerceAtLeast(1L)
+                    val seconds = deltaMs / 1000f
+                    velocityX = ((x - previousX) / seconds).coerceIn(-2200f, 2200f)
+                    velocityY = ((y - previousY) / seconds).coerceIn(-2200f, 2200f)
+                    dispatchToCharacter(
+                        "katya:overlay-drag-move",
+                        JSONObject()
+                            .put("x", x.toDouble())
+                            .put("y", y.toDouble())
+                            .put("vx", velocityX.toDouble())
+                            .put("vy", velocityY.toDouble())
+                    )
+                    previousX = x
+                    previousY = y
+                    previousTime = event.eventTime
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                dispatchToCharacter(
+                    "katya:overlay-drag-end",
+                    JSONObject()
+                        .put("moved", moved)
+                        .put("vx", velocityX.toDouble())
+                        .put("vy", velocityY.toDouble())
+                )
+                return true
+            }
         }
+        return true
+    }
+
+    private fun dispatchToCharacter(eventName: String, detail: JSONObject) {
+        val safeDetail = detail.toString()
+        val script = "window.dispatchEvent(new CustomEvent(" +
+            JSONObject.quote(eventName) +
+            ",{detail:$safeDetail}));"
+        floatingWebView?.post { floatingWebView?.evaluateJavascript(script, null) }
     }
 
     private fun stopFloating() {
-        handler.removeCallbacks(wanderTask)
-        wanderAnimator?.cancel()
         floatingWebView?.apply {
             removeJavascriptInterface("KatyaNative")
             stopLoading()
@@ -337,12 +367,23 @@ class FloatingKatyaService : Service() {
             destroy()
         }
         floatingWebView = null
+        touchView?.let {
+            try { windowManager.removeView(it) } catch (_: Exception) {}
+        }
+        touchView = null
         floatingRoot?.let {
             try { windowManager.removeView(it) } catch (_: Exception) {}
         }
         floatingRoot = null
+        touchParams = null
+        visualParams = null
         isRunning = false
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
         stopSelf()
     }
 
