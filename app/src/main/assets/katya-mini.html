@@ -52,6 +52,7 @@ input{width:100%}
   <p id="kmsg" style="min-height:4.4em;color:var(--fg)"></p>
   <div style="display:flex;gap:6px;align-items:center">
     <input id="chatInput" placeholder="Escribile a Katya…" autocomplete="off" style="flex:1;min-width:0">
+    <button id="voiceInput" type="button">Hablar</button>
     <button id="sendChat" type="button">Enviar</button>
   </div>
   <p id="chatStatus" style="font-size:12px;color:var(--mut);min-height:1.2em"></p>
@@ -476,6 +477,7 @@ const snd=document.getElementById('snd');
 snd.onclick=()=>{unlock();muted=!muted;snd.textContent=muted?'Sonido: no':'Sonido: sí';if(!muted)setTimeout(()=>SFX.tap(),80)};
 const chatInput=document.getElementById('chatInput');
 const sendChat=document.getElementById('sendChat');
+const voiceInput=document.getElementById('voiceInput');
 const chatStatus=document.getElementById('chatStatus');
 function sendBrainMessage(){
   const value=chatInput.value.trim();
@@ -485,6 +487,20 @@ function sendBrainMessage(){
   window.KatyaNative.askBrain(value);
 }
 sendChat.onclick=sendBrainMessage;
+voiceInput.onclick=()=>{
+  if(window.KatyaNative&&window.KatyaNative.startVoiceInput){
+    chatStatus.textContent='Escuchando…';
+    window.KatyaNative.startVoiceInput();
+  }else chatStatus.textContent='La entrada de voz no está disponible.';
+};
+addEventListener('katya:voice-result',e=>{
+  chatStatus.textContent='';
+  chatInput.value=(e.detail&&e.detail.text)||'';
+  if(chatInput.value.trim())sendBrainMessage();
+});
+addEventListener('katya:voice-error',e=>{
+  chatStatus.textContent=(e.detail&&e.detail.text)||'No se pudo reconocer la voz.';
+});
 chatInput.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendBrainMessage()}});
 addEventListener('katya:brain-reply',e=>{
   sendChat.disabled=false;chatStatus.textContent='';
