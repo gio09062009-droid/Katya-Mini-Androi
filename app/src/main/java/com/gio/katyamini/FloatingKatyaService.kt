@@ -467,7 +467,11 @@ class FloatingKatyaService : Service() {
         panel.addView(title)
         item("Escribirle") { showFloatingChat() }
         item("Hablar") { startVoiceCapture() }
-        item("¿Ves mi pantalla? · Próximamente", enabled = false)
+        item("¿Qué hay en mi pantalla?") {
+            removeActionMenu()
+            val summary = KatyaKeyboardAccessibilityService.readVisibleScreen()
+            dispatchToCharacter("katya:speak", JSONObject().put("text", summary.take(1200)))
+        }
 
         val screenWidth = resources.displayMetrics.widthPixels
         val screenHeight = resources.displayMetrics.heightPixels
