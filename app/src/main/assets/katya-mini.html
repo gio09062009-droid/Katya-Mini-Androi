@@ -38,7 +38,7 @@ input{width:100%}
     <p>A veces trepa por la pared sobre letras brillantes. Si no tocas nada por 15 segundos (AFK), baila, se duerme o salta. Al abrir el teclado se queda dormida. Cuando aparece texto en el chat de Katya (tócala o usa Hablar), mueve la boca, los ojos y los brazos.</p>
     <div class="row">
       <button data-s="walk">Caminar</button><button data-s="sit">Sentarse</button>
-      <button data-s="sleep">Dormir</button><button data-s="jump">Saltar</button><button data-s="throw">Lanzarla</button><button data-s="climb">Trepar</button><button data-s="dance">Bailar</button><button data-s="talk">Hablar</button><button id="snd">Sonido: sí</button>
+      <button data-s="sleep">Dormir</button><button data-s="jump">Saltar</button><button data-s="throw">Lanzarla</button><button data-s="climb">Trepar</button><button data-s="dance">Bailar</button><button data-s="talk">Hablar</button><button id="snd">Sonido: sí</button><button id="voice">Voz: sí</button>
     </div>
     <div id="info"></div>
   </div>
@@ -182,7 +182,9 @@ function pose(T){
 }
 const LINES=['¡Hola! Soy Katya Mini 💜 ¿En qué te ayudo hoy?','Estoy aquí abajo cuidando tu pantalla. ¡Cuidado con los golpes!','¿Jugamos un ratito? Puedes arrastrarme o lanzarme.','Me dio sueñito… pero te escucho. ✨'];
 const sp={arr:[],i:0,t:0};
+let voiceEnabled=true;
 function speak(text,append){
+  if(voiceEnabled&&window.KatyaNative&&text)window.KatyaNative.speak(String(text).slice(0,500));
   const box=document.getElementById('kmsg');
   document.getElementById('chat').classList.add('on');
   if(append&&sp.arr.length){sp.arr=sp.arr.concat(Array.from(text))}
@@ -460,6 +462,8 @@ document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{
 });
 const snd=document.getElementById('snd');
 snd.onclick=()=>{unlock();muted=!muted;snd.textContent=muted?'Sonido: no':'Sonido: sí';if(!muted)setTimeout(()=>SFX.tap(),80)};
+const voiceBtn=document.getElementById('voice');
+voiceBtn.onclick=()=>{voiceEnabled=!voiceEnabled;voiceBtn.textContent=voiceEnabled?'Voz: sí':'Voz: no';if(window.KatyaNative)window.KatyaNative.setVoiceEnabled(voiceEnabled)};
 const inp=document.getElementById('t');
 inp.addEventListener('focus',()=>setState('kbd'));
 inp.addEventListener('input',()=>SFX.key());
