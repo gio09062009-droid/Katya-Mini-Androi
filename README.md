@@ -57,3 +57,8 @@ Este APK es para pruebas, no una versión firmada para publicación.
 4. Añadir entrada de voz y comprensión de pantalla con permisos explícitos e indicadores visibles.
 
 No guardar claves API ni secretos en este repositorio.
+
+
+## Mascota a pantalla completa
+
+El servicio flotante usa una capa visual transparente de pantalla completa y una ventana táctil independiente que sigue el hitbox de Katya. La física del personaje usa el ancho y alto disponibles, escala de forma adaptable y aplica colisiones con los bordes laterales, techo y suelo. La capa visual no captura los toques del resto de la pantalla; solo la zona del personaje recibe gestos para tocar, arrastrar y lanzar.
