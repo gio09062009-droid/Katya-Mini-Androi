@@ -240,8 +240,8 @@ function draw(T){
   if(hk!==hw+hh2+ht){
     hk=hw+hh2+ht;hit.style.width=hw;hit.style.height=hh2;hit.style.transform=ht;
     if(window.KatyaNative&&window.KatyaNative.updateHitbox){
-      const hx=ch.x-(ch.st==='kbd'?65*S:bw/2),hy=top,ww=ch.st==='kbd'?130*S:bw,hh=ch.st==='kbd'?70*S:bh;
-      window.KatyaNative.updateHitbox(hx,hy,ww,hh);
+      const hx=ch.x-(ch.st==='kbd'?65*S:bw/2),hy=top,ww=ch.st==='kbd'?130*S:bw,touchHeight=ch.st==='kbd'?70*S:bh;
+      window.KatyaNative.updateHitbox(hx,hy,ww,touchHeight);
     }
   }
 }
