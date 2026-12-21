@@ -36,7 +36,6 @@ main{display:none!important}#chat{display:none!important}
 </style>
 </head>
 <body>
-<button id="floatVoice" type="button">Voz: sí</button>
 <main>
   <div class="card">
     <h1>Katya Mini · prototipo web</h1>
@@ -530,8 +529,6 @@ document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{
 });
 const snd=document.getElementById('snd');
 snd.onclick=()=>{unlock();muted=!muted;snd.textContent=muted?'Sonido: no':'Sonido: sí';if(!muted)setTimeout(()=>SFX.tap(),80)};
-const floatVoice=document.getElementById('floatVoice');
-if(floatVoice)floatVoice.onclick=()=>{voiceEnabled=!voiceEnabled;floatVoice.textContent=voiceEnabled?'Voz: sí':'Voz: no';if(window.KatyaNative)window.KatyaNative.setVoiceEnabled(voiceEnabled)};
 const voiceBtn=document.getElementById('voice');
 voiceBtn.onclick=()=>{voiceEnabled=!voiceEnabled;voiceBtn.textContent=voiceEnabled?'Voz: sí':'Voz: no';if(window.KatyaNative)window.KatyaNative.setVoiceEnabled(voiceEnabled)};
 const inp=document.getElementById('t');
