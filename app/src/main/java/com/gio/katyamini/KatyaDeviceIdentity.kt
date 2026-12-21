@@ -16,6 +16,7 @@ import java.security.spec.ECGenParameterSpec
 object KatyaDeviceIdentity {
     private const val KEY_ALIAS = "katya-mini-device-p256-v1"
     private const val BRAIN_URL = "https://katia-braine.gio09062009.workers.dev"
+    private val conversationHistory = mutableListOf<JSONObject>()
 
     private data class DeviceKey(val privateKey: PrivateKey, val publicKeySpki: String)
 
@@ -143,24 +144,35 @@ object KatyaDeviceIdentity {
     }
 
     /** Sends one user turn to the mobile-only endpoint; every turn uses a fresh signed challenge. */
+    @Synchronized
     fun chat(userText: String): String {
         val text = userText.trim().take(4000)
         require(text.isNotEmpty()) { "Escribí un mensaje antes de enviar." }
         val key = getOrCreateDeviceKey()
         val proof = createDeviceProof(key)
-        val messages = org.json.JSONArray().put(
-            JSONObject().put("role", "user").put("content", text)
-        )
+        conversationHistory.add(JSONObject().put("role", "user").put("content", text))
+        while (conversationHistory.size > 18) conversationHistory.removeAt(0)
+        val messages = org.json.JSONArray()
+        conversationHistory.forEach { messages.put(JSONObject(it.toString())) }
         val request = JSONObject()
             .put("provider", "auto")
             .put("task", "chat")
             .put("messages", messages)
             .put("deviceProof", proof)
-        val response = post("/mobile/chat", request, requireOk = false)
-        val reply = response.optString("reply").trim()
-        if (reply.isEmpty()) {
-            throw IllegalStateException("Katya Brain respondió sin texto.")
+        try {
+            val response = post("/mobile/chat", request, requireOk = false)
+            val reply = response.optString("reply").trim()
+            if (reply.isEmpty()) {
+                throw IllegalStateException("Katya Brain respondió sin texto.")
+            }
+            conversationHistory.add(JSONObject().put("role", "assistant").put("content", reply.take(8000)))
+            while (conversationHistory.size > 18) conversationHistory.removeAt(0)
+            return reply.take(8000)
+        } catch (error: Exception) {
+            if (conversationHistory.isNotEmpty() &&
+                conversationHistory.last().optString("role") == "user"
+            ) conversationHistory.removeAt(conversationHistory.lastIndex)
+            throw error
         }
-        return reply.take(8000)
     }
 }
