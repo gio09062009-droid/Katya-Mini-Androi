@@ -182,7 +182,7 @@ function pose(T){
     else{p.aL=2.2+.7*w;p.aR=-(2.2-.7*w);p.lL=.5*w;p.lR=-.5*w;p.bob=-Math.abs(w)*2;p.lx=0;p.ly=-1;if(ch.cp==='hang'){p.eye='wide';p.mouth='o'}}
   }
   else if(s==='dance'){const w=Math.sin(T*4*Math.PI);p.aL=2.1+.6*w;p.aR=-(2.1-.6*w);p.lL=.35*w;p.lR=.35*w;p.tilt=.12*w;p.bob=-Math.abs(w)*4;p.eye='happy';p.mouth='open'}
-  else if(s==='kbd'){p.gy=3;p.eye='closed';p.mouth='zz';p.tilt=.05*Math.sin(T*1.5)}
+  else if(s==='kbd'){const kick=Math.sin(T*5.2);p.gy=3;p.eye='closed';p.mouth='zz';p.tilt=.05*Math.sin(T*1.5);p.lL=1.8+.32*kick;p.lR=1.8-.32*kick;p.aL=.15+.12*Math.sin(T*3);p.aR=-.15-.12*Math.sin(T*3);p.bob=Math.sin(T*2)*.8}
   else{ // idle
     p.bob=Math.sin(T*2.5)*1.2;
     if(Math.hypot(mx-ch.x,my-(gY-60*S))<130*S){p.aR=-2.6+.35*Math.sin(T*9);p.eye='happy'}
@@ -480,6 +480,40 @@ function update(dt,T){
   if(ch.st==='sleep'&&near&&ch.t>1){SFX.surprise();setState('idle');spawn('!',ch.x+20*S,gY-125*S,0,-20)}
   parts=parts.filter(q=>(q.l-=dt*.8)>0);parts.forEach(q=>{q.x+=q.vx*dt;q.y+=q.vy*dt});
 }
+// Entrada: el servicio nativo detecta el teclado del sistema sin leer su contenido.
+let systemKeyboardOpen=false;
+addEventListener('katya:keyboard',e=>{
+  const d=e.detail||{},open=!!d.open;
+  if(open===systemKeyboardOpen)return;
+  systemKeyboardOpen=open;
+  if(open){
+    const keyboardHeight=Math.max(0,Number(d.height)||0);
+    gT=Math.max(H*.45,H-keyboardHeight-12);
+    ch.h=0;ch.vy=0;ch.vx=0;ch.fvx=0;ch.slipT=0;
+    if(ch.st==='thrown'||ch.st==='climb'||ch.st==='drag')ch.st='idle';
+    setState('kbd');
+  }else{
+    gT=H-12;
+    if(ch.st==='kbd'){ch.h=0;ch.vy=0;setState('idle');ch.dur=1.2}
+  }
+  dirty=true;wake();
+});
+if(window.visualViewport){
+  let viewportKeyboard=false;
+  visualViewport.addEventListener('resize',()=>{
+    const shrunk=visualViewport.height < innerHeight*.72;
+    if(shrunk!==viewportKeyboard){
+      viewportKeyboard=shrunk;
+      if(shrunk&&!systemKeyboardOpen){
+        const height=Math.max(0,innerHeight-visualViewport.height);
+        dispatchEvent(new CustomEvent('katya:keyboard',{detail:{open:true,height}}));
+      }else if(!shrunk&&systemKeyboardOpen){
+        dispatchEvent(new CustomEvent('katya:keyboard',{detail:{open:false,height:0}}));
+      }
+    }
+  });
+}
+addEventListener('resize',()=>{if(systemKeyboardOpen){gT=Math.max(H*.45,H-(innerHeight-visualViewport.height)-12);}});
 // entrada
 addEventListener('pointermove',e=>{mx=e.clientX;my=e.clientY});
 ['pointerdown','keydown','touchstart'].forEach(ev=>addEventListener(ev,unlock,{passive:true}));
