@@ -115,11 +115,11 @@ object KatyaDeviceIdentity {
         return base64Url(derEcdsaToP1363(signer.sign()))
     }
 
-    private fun createDeviceProof(key: DeviceKey): JSONObject {
+    private fun createDeviceProof(key: DeviceKey, targetPath: String, payload: JSONObject): JSONObject {
         val challengeRequest = JSONObject()
             .put("publicKeySpki", key.publicKeySpki)
-            .put("targetPath", "/skills/installed")
-            .put("payload", JSONObject())
+            .put("targetPath", targetPath)
+            .put("payload", JSONObject(payload.toString()))
 
         val challenge = post("/identity/challenge", challengeRequest)
         val challengeId = challenge.optString("challengeId")
@@ -137,7 +137,7 @@ object KatyaDeviceIdentity {
     /** Pairs this Android installation with Brain using the existing one-use P-256 challenge. */
     fun pairAndVerify(): String {
         val key = getOrCreateDeviceKey()
-        val proof = createDeviceProof(key)
+        val proof = createDeviceProof(key, "/skills/installed", JSONObject())
         val verified = post("/skills/installed", JSONObject().put("deviceProof", proof))
         val count = verified.optJSONArray("skills")?.length() ?: 0
         return "Teléfono vinculado y verificado. Skills disponibles: $count."
@@ -149,7 +149,6 @@ object KatyaDeviceIdentity {
         val text = userText.trim().take(4000)
         require(text.isNotEmpty()) { "Escribí un mensaje antes de enviar." }
         val key = getOrCreateDeviceKey()
-        val proof = createDeviceProof(key)
         conversationHistory.add(JSONObject().put("role", "user").put("content", text))
         while (conversationHistory.size > 18) conversationHistory.removeAt(0)
         val messages = org.json.JSONArray()
@@ -158,7 +157,8 @@ object KatyaDeviceIdentity {
             .put("provider", "auto")
             .put("task", "chat")
             .put("messages", messages)
-            .put("deviceProof", proof)
+        val proof = createDeviceProof(key, "/mobile/chat", request)
+        request.put("deviceProof", proof)
         try {
             val response = post("/mobile/chat", request, requireOk = false)
             val reply = response.optString("reply").trim()
