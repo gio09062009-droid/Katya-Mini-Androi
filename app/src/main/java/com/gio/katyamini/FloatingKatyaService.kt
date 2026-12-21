@@ -50,6 +50,11 @@ class FloatingKatyaService : Service() {
             private set
         private const val CHANNEL_ID = "katya_mini_companion_quiet_v2"
         private const val NOTIFICATION_ID = 4201
+        @Volatile private var activeInstance: FloatingKatyaService? = null
+
+        fun reportImeWindow(open: Boolean, heightPx: Int) {
+            activeInstance?.onImeWindowChanged(open, heightPx)
+        }
     }
 
     private lateinit var windowManager: WindowManager
@@ -75,6 +80,7 @@ class FloatingKatyaService : Service() {
     private var previousTime = 0L
     private var moved = false
     private var keyboardVisible = false
+    private var keyboardHeightDp = 0
     private var velocityX = 0f
     private var velocityY = 0f
 
@@ -112,6 +118,7 @@ class FloatingKatyaService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        activeInstance = this
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         createNotificationChannel()
         ContextCompat.registerReceiver(
@@ -285,25 +292,6 @@ class FloatingKatyaService : Service() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
-
-        // Recibe el estado del teclado desde los insets de Android; nunca lee lo que se escribe.
-        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            val imeType = WindowInsetsCompat.Type.ime()
-            val visible = insets.isVisible(imeType)
-            val imeHeightPx = insets.getInsets(imeType).bottom
-            if (visible != keyboardVisible) {
-                keyboardVisible = visible
-                if (visible) removeActionMenu()
-                val densityNow = resources.displayMetrics.density.coerceAtLeast(1f)
-                dispatchToCharacter(
-                    "katya:keyboard",
-                    JSONObject()
-                        .put("open", visible)
-                        .put("height", if (visible) (imeHeightPx / densityNow).toDouble() else 0)
-                )
-            }
-            insets
-        }
 
         val visual = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -618,15 +606,17 @@ class FloatingKatyaService : Service() {
             val imeType = WindowInsetsCompat.Type.ime()
             val visible = insets.isVisible(imeType)
             val heightPx = insets.getInsets(imeType).bottom
-            if (visible != keyboardVisible) {
+            val densityNow = resources.displayMetrics.density.coerceAtLeast(1f)
+            val heightDp = if (visible) (heightPx / densityNow).toInt() else 0
+            if (visible != keyboardVisible || heightDp != keyboardHeightDp) {
                 keyboardVisible = visible
+                keyboardHeightDp = heightDp
                 if (visible) removeActionMenu()
-                val densityNow = resources.displayMetrics.density.coerceAtLeast(1f)
                 dispatchToCharacter(
                     "katya:keyboard",
                     JSONObject()
                         .put("open", visible)
-                        .put("height", if (visible) (heightPx / densityNow).toDouble() else 0)
+                        .put("height", heightDp)
                 )
             }
             insets
@@ -715,6 +705,7 @@ class FloatingKatyaService : Service() {
         }
         if (keyboardVisible) {
             keyboardVisible = false
+            keyboardHeightDp = 0
             dispatchToCharacter("katya:keyboard", JSONObject().put("open", false).put("height", 0))
         }
         floatingChatView = null
@@ -782,7 +773,24 @@ class FloatingKatyaService : Service() {
         stopSelf()
     }
 
+    private fun onImeWindowChanged(open: Boolean, heightPx: Int) {
+        handler.post {
+            if (floatingRoot == null) return@post
+            val density = resources.displayMetrics.density.coerceAtLeast(1f)
+            val heightDp = if (open) (heightPx / density).coerceAtLeast(0f).toInt() else 0
+            if (keyboardVisible == open && keyboardHeightDp == heightDp) return@post
+            keyboardVisible = open
+            keyboardHeightDp = heightDp
+            if (open) removeActionMenu()
+            dispatchToCharacter(
+                "katya:keyboard",
+                JSONObject().put("open", open).put("height", heightDp)
+            )
+        }
+    }
+
     override fun onDestroy() {
+        if (activeInstance === this) activeInstance = null
         stopFloating()
         if (receiverRegistered) {
             try { unregisterReceiver(notificationReceiver) } catch (_: Exception) {}

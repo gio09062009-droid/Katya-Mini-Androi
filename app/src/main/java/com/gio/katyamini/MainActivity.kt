@@ -124,6 +124,7 @@ class MainActivity : ComponentActivity() {
                     onStopFloating = { stopService(Intent(this, FloatingKatyaService::class.java)) },
                     onOpenNotificationSettings = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
                     onPairDevice = { pairDevice() },
+                    onOpenAccessibilitySettings = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                     pairingStatus = pairingStatus.value
                 )
             }
@@ -272,6 +273,7 @@ class MainActivity : ComponentActivity() {
         onStopFloating: () -> Unit,
         onOpenNotificationSettings: () -> Unit,
         onPairDevice: () -> Unit,
+        onOpenAccessibilitySettings: () -> Unit,
         pairingStatus: String
     ) {
         Column(
@@ -307,6 +309,9 @@ class MainActivity : ComponentActivity() {
                 Button(onClick = onPairDevice) {
                     Text("Vincular Brain")
                 }
+                Button(onClick = onOpenAccessibilitySettings) {
+                    Text("Ajustar teclado")
+                }
             }
             Text(
                 text = pairingStatus,
@@ -314,7 +319,7 @@ class MainActivity : ComponentActivity() {
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 3.dp)
             )
             Text(
-                text = "Para la mascota flotante, habilitá Mostrar sobre otras apps. Para los avisos, habilitá Katya Mini en Acceso a notificaciones. Katya anuncia el nombre de la app, no el contenido privado.",
+                text = "Para que Katya se coloque encima del teclado en otras apps, habilitá Katya Mini en Accesibilidad desde “Ajustar teclado”. Solo detecta la ventana y su tamaño: no lee lo que escribís. Para la mascota flotante, habilitá Mostrar sobre otras apps. Para los avisos, habilitá Acceso a notificaciones.",
                 color = androidx.compose.ui.graphics.Color(0xFFD8CCF5),
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
             )

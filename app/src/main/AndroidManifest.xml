@@ -30,6 +30,19 @@
         </activity>
 
         <service
+            android:name=".KatyaKeyboardAccessibilityService"
+            android:label="Katya Mini: detección del teclado"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/katya_keyboard_accessibility" />
+        </service>
+
+        <service
             android:name=".KatyaNotificationListener"
             android:label="Katya Mini: avisos"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"

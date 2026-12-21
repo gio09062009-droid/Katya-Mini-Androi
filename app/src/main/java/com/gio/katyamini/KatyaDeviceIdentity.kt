@@ -18,6 +18,7 @@ object KatyaDeviceIdentity {
     private const val KEY_ALIAS = "katya-mini-device-p256-v1"
     private const val BRAIN_URL = "https://katia-braine.gio09062009.workers.dev"
     private val conversationHistory = mutableListOf<JSONObject>()
+    @Volatile private var devicePaired = false
 
     private data class DeviceKey(val privateKey: PrivateKey, val publicKeySpki: String)
 
@@ -175,6 +176,7 @@ object KatyaDeviceIdentity {
         val proof = createDeviceProof(key, "/skills/installed", JSONObject())
         val verified = post("/skills/installed", JSONObject().put("deviceProof", proof))
         val count = verified.optJSONArray("skills")?.length() ?: 0
+        devicePaired = true
         return "Teléfono vinculado y verificado. Skills disponibles: $count."
     }
 
@@ -183,6 +185,7 @@ object KatyaDeviceIdentity {
     fun chat(userText: String): String {
         val text = userText.trim().take(4000)
         require(text.isNotEmpty()) { "Escribí un mensaje antes de enviar." }
+        if (!devicePaired) pairAndVerify()
         val key = getOrCreateDeviceKey()
         conversationHistory.add(JSONObject().put("role", "user").put("content", text))
         while (conversationHistory.size > 18) conversationHistory.removeAt(0)

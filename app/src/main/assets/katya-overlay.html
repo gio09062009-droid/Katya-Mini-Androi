@@ -190,6 +190,7 @@ function pose(T){
   return p;
 }
 const LINES=['¡Hola! Soy Katya Mini 💜 ¿En qué te ayudo hoy?','Estoy aquí abajo cuidando tu pantalla. ¡Cuidado con los golpes!','¿Jugamos un ratito? Puedes arrastrarme o lanzarme.','Me dio sueñito… pero te escucho. ✨'];
+const IDLE_LINES=['¡Holaaaa! ¿Qué hacemos? 💜','¿Sabías que te quiero un montón?','Che, ¿hacemos algo divertido?','¿Necesitás una ayudita con algo?','Estoy acá, por si me necesitás. ✨','¿Qué tal si exploramos un poquito?','¡Ey! No te olvides de mí por acá 😸','Tengo ganas de charlar. ¿Cómo va todo?'];
 const sp={arr:[],i:0,t:0};
 let voiceEnabled=true;
 let bubbleUntil=0;
@@ -321,7 +322,7 @@ const SFX={
 };
 function seg(x1,y1,x2,y2,w){kx.beginPath();kx.moveTo(x1,y1);kx.lineTo(x2,y2);kx.strokeStyle='#a874ff';kx.lineWidth=w;kx.stroke();kx.strokeStyle='#f1e6ff';kx.lineWidth=w*.35;kx.stroke()}
 let lastCrack=0,fadeA,fadeB;
-let lastAct=performance.now()/1000;const AFK_S=15;
+let lastAct=performance.now()/1000;const AFK_S=15;let nextIdleChatter=lastAct+rnd(55,85);
 function addCrack(px,py,pw){
   lastCrack=performance.now();
   kx.setTransform(dpr,0,0,dpr,0,0);kx.lineCap='round';kx.lineJoin='round';
@@ -461,6 +462,12 @@ function update(dt,T){
     }
   }
   speechStep(dt,T);
+  if(!systemKeyboardOpen&&T-lastAct>35&&T>=nextIdleChatter&&
+    ['idle','walk','sit','sleep','dance'].includes(ch.st)&&T>bubbleUntil){
+    const line=IDLE_LINES[Math.floor(Math.random()*IDLE_LINES.length)];
+    speak(line);
+    nextIdleChatter=T+rnd(65,105);
+  }
   if(ch.st==='dance'){const b=Math.floor(T*2);if(b!==ch.bt){ch.bt=b;SFX.beat(b);spawn('♪',ch.x+rnd(-40,40),gY-rnd(90,130)*S,rnd(-20,20),-30)}}
   if(ch.st==='walk'){
     const sg=Math.sin(T*8)>0;if(sg!==ch.sg){ch.sg=sg;SFX.step()}
@@ -518,7 +525,7 @@ addEventListener('resize',()=>{if(systemKeyboardOpen){const vv=window.visualView
 addEventListener('pointermove',e=>{mx=e.clientX;my=e.clientY});
 ['pointerdown','keydown','touchstart'].forEach(ev=>addEventListener(ev,unlock,{passive:true}));
 addEventListener('katya:native-touch',unlock);
-const act=()=>{const T=performance.now()/1000,was=T-lastAct>AFK_S;lastAct=T;if(was&&(ch.st==='dance'||ch.st==='sleep')){SFX.surprise();setState('idle');spawn('!',ch.x+20*S,gY-125*S,0,-20)}};
+const act=()=>{const T=performance.now()/1000,was=T-lastAct>AFK_S;lastAct=T;nextIdleChatter=T+rnd(55,85);if(was&&(ch.st==='dance'||ch.st==='sleep')){SFX.surprise();setState('idle');spawn('!',ch.x+20*S,gY-125*S,0,-20)}};
 ['pointermove','pointerdown','keydown','touchstart','scroll','wheel'].forEach(ev=>addEventListener(ev,act,{passive:true}));
 let overlayDragging=false;
 addEventListener('katya:overlay-tap',()=>{
