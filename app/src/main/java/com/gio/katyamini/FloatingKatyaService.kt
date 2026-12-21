@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -25,6 +26,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
@@ -48,6 +51,8 @@ class FloatingKatyaService : Service() {
     private var visualParams: WindowManager.LayoutParams? = null
     private var touchView: View? = null
     private var touchParams: WindowManager.LayoutParams? = null
+    private var actionMenuView: View? = null
+    private val dismissActionMenu = Runnable { removeActionMenu() }
     private var tts: TextToSpeech? = null
     @Volatile private var ttsReady = false
     @Volatile private var voiceEnabled = true
@@ -353,12 +358,96 @@ class FloatingKatyaService : Service() {
                             .put("vy", velocityY.toDouble())
                     )
                 } else if (event.actionMasked == MotionEvent.ACTION_UP) {
-                    dispatchToCharacter("katya:overlay-tap", JSONObject())
+                    showActionMenu()
+                    dispatchToCharacter("katya:menu-open", JSONObject())
                 }
                 return true
             }
         }
         return true
+    }
+
+    private fun showActionMenu() {
+        removeActionMenu()
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(30, 22, 48))
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.rgb(137, 100, 195))
+            }
+        }
+        fun item(label: String, enabled: Boolean = true, action: (() -> Unit)? = null) {
+            val row = TextView(this).apply {
+                text = label
+                textSize = 14f
+                setTextColor(if (enabled) Color.WHITE else Color.rgb(155, 145, 170))
+                setPadding(dp(12), dp(13), dp(12), dp(13))
+                isClickable = enabled
+                isFocusable = enabled
+                alpha = if (enabled) 1f else .62f
+                if (enabled) setOnClickListener { action?.invoke() }
+            }
+            panel.addView(row, LinearLayout.LayoutParams(dp(236), ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val title = TextView(this).apply {
+            text = "¿Qué hacemos?"
+            textSize = 12f
+            setTextColor(Color.rgb(194, 170, 245))
+            setPadding(dp(12), dp(5), dp(12), dp(8))
+        }
+        panel.addView(title)
+        item("Escribirle") { openMainAction(MainActivity.ACTION_OPEN_CHAT) }
+        item("Hablar") { openMainAction(MainActivity.ACTION_START_VOICE) }
+        item("¿Ves mi pantalla? · Próximamente", enabled = false)
+
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
+        val width = dp(260)
+        val params = WindowManager.LayoutParams(
+            width,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = (touchDownX * density - width / 2).toInt()
+                .coerceIn(0, (screenWidth - width).coerceAtLeast(0))
+            y = (touchDownY * density - dp(190)).toInt()
+                .coerceIn(dp(24), (screenHeight - dp(210)).coerceAtLeast(dp(24)))
+        }
+        actionMenuView = panel
+        try {
+            windowManager.addView(panel, params)
+            handler.removeCallbacks(dismissActionMenu)
+            handler.postDelayed(dismissActionMenu, 7000L)
+        } catch (_: Exception) {
+            actionMenuView = null
+        }
+    }
+
+    private fun removeActionMenu() {
+        handler.removeCallbacks(dismissActionMenu)
+        actionMenuView?.let { view ->
+            try { if (view.isAttachedToWindow) windowManager.removeView(view) } catch (_: Exception) {}
+        }
+        actionMenuView = null
+    }
+
+    private fun openMainAction(action: String) {
+        removeActionMenu()
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(MainActivity.EXTRA_FLOATING_ACTION, action)
+        }
+        try { startActivity(intent) } catch (_: Exception) {}
     }
 
     private fun dispatchToCharacter(eventName: String, detail: JSONObject) {
@@ -370,6 +459,7 @@ class FloatingKatyaService : Service() {
     }
 
     private fun stopFloating() {
+        removeActionMenu()
         floatingWebView?.apply {
             removeJavascriptInterface("KatyaNative")
             stopLoading()
