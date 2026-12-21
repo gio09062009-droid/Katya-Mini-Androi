@@ -6,11 +6,20 @@ import android.view.accessibility.AccessibilityWindowInfo
 import android.graphics.Rect
 
 class KatyaKeyboardAccessibilityService : AccessibilityService() {
+    companion object {
+        @Volatile private var activeInstance: KatyaKeyboardAccessibilityService? = null
+
+        fun performDeviceAction(action: Int): Boolean {
+            return activeInstance?.performGlobalAction(action) == true
+        }
+    }
+
     private var lastVisible = false
     private var lastHeight = 0
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        activeInstance = this
         reportCurrentIme()
     }
 
@@ -38,4 +47,9 @@ class KatyaKeyboardAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() = Unit
+
+    override fun onDestroy() {
+        if (activeInstance === this) activeInstance = null
+        super.onDestroy()
+    }
 }
