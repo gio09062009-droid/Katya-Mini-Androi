@@ -458,6 +458,13 @@ function release(){
   drag=null;
 }
 hit.addEventListener('pointerup',release);hit.addEventListener('pointercancel',release);
+addEventListener('katya:notification',e=>{
+  const app=(e.detail&&e.detail.app)||'una aplicación';
+  setState('happy');
+  spawn('✉',ch.x,gY-145*S,0,-48);
+  spawn('♥',ch.x+18*S,gY-170*S,18,-58);
+  if(window.KatyaNative)window.KatyaNative.speak('Tenés una notificación de '+String(app).slice(0,48));
+});
 addEventListener('katya:open-chat',()=>speak(LINES[Math.floor(Math.random()*LINES.length)]));
 addEventListener('katya:speak',e=>speak((e.detail&&e.detail.text)||'',e.detail&&e.detail.append));
 document.getElementById('x').onclick=()=>document.getElementById('chat').classList.remove('on');
