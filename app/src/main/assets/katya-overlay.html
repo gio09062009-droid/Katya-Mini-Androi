@@ -33,6 +33,7 @@ main{display:none!important}#chat{display:none!important}
 #floatVoice{position:fixed;top:5px;left:5px;z-index:30;padding:5px 8px;border:0;border-radius:9px;background:rgba(70,48,110,.82);color:#fff;font:11px system-ui;pointer-events:auto}
 #c,#k{position:fixed;inset:0;pointer-events:none}
 #hit{position:fixed;touch-action:none}
+#speechBubble{position:fixed;z-index:20;display:none;max-width:min(240px,calc(100vw - 24px));min-width:64px;padding:9px 12px;border:1px solid rgba(216,195,255,.72);border-radius:15px;background:rgba(28,20,45,.94);color:#fff;font:600 13px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center;overflow-wrap:anywhere;box-shadow:0 5px 20px rgba(0,0,0,.28),0 0 14px rgba(150,105,235,.2);pointer-events:none;opacity:0;transform:translate(-50%,5px) scale(.96);transition:opacity .16s ease,transform .16s ease}#speechBubble.on{opacity:1;transform:translate(-50%,0) scale(1)}#speechBubble:after{content:"";position:absolute;left:50%;bottom:-7px;width:12px;height:12px;background:rgba(28,20,45,.94);border-right:1px solid rgba(216,195,255,.72);border-bottom:1px solid rgba(216,195,255,.72);transform:translateX(-50%) rotate(45deg)}
 </style>
 </head>
 <body>
@@ -61,6 +62,7 @@ main{display:none!important}#chat{display:none!important}
 </div>
 <canvas id="c"></canvas><canvas id="k"></canvas>
 <div id="hit"></div>
+<div id="speechBubble" role="status" aria-live="polite"></div>
 <script>
 (()=>{
 const cv=document.getElementById('c'),ctx=cv.getContext('2d'),kc=document.getElementById('k'),kx=kc.getContext('2d'),hit=document.getElementById('hit'),info=document.getElementById('info');
@@ -190,7 +192,32 @@ function pose(T){
 const LINES=['¡Hola! Soy Katya Mini 💜 ¿En qué te ayudo hoy?','Estoy aquí abajo cuidando tu pantalla. ¡Cuidado con los golpes!','¿Jugamos un ratito? Puedes arrastrarme o lanzarme.','Me dio sueñito… pero te escucho. ✨'];
 const sp={arr:[],i:0,t:0};
 let voiceEnabled=true;
+let bubbleUntil=0;
+const speechBubble=document.getElementById("speechBubble");
+function showSpeechBubble(text){
+  const clean=String(text||"").trim();
+  if(!clean)return;
+  speechBubble.textContent=clean;
+  speechBubble.style.display="block";
+  speechBubble.classList.add("on");
+  bubbleUntil=performance.now()/1000+Math.max(2.2,clean.length/13);
+}
+function updateSpeechBubble(T){
+  if(!speechBubble||speechBubble.style.display==="none")return;
+  const width=speechBubble.offsetWidth||180;
+  const x=Math.max(width/2+8,Math.min(W-width/2-8,ch.x));
+  const headY=gY-ch.h-142*S;
+  const y=Math.max(8,headY-speechBubble.offsetHeight-12*S);
+  speechBubble.style.left=x+"px";
+  speechBubble.style.top=y+"px";
+  if(T>bubbleUntil){
+    speechBubble.classList.remove("on");
+    bubbleUntil=0;
+    setTimeout(()=>{if(!bubbleUntil)speechBubble.style.display="none"},180);
+  }
+}
 function speak(text,append){
+  if(text)showSpeechBubble(String(text).slice(0,500));
   if(voiceEnabled&&window.KatyaNative&&text)window.KatyaNative.speak(String(text).slice(0,500));
   const box=document.getElementById('kmsg');
   document.getElementById('chat').classList.add('on');
@@ -230,6 +257,7 @@ function draw(T){
   ctx.save();ctx.translate(ch.x,gY-ch.h-p.gy*S);ctx.scale(S*sx,S*sy);if(ch.rot){ctx.translate(0,-60);ctx.rotate(ch.rot);ctx.translate(0,60)}
   if(ch.st==='kbd')prone(p,T);else stand(p);
   ctx.restore();
+  updateSpeechBubble(T);
   ctx.textAlign='center';ctx.font='bold 18px system-ui';
   parts.forEach(q=>{ctx.globalAlpha=Math.max(0,q.l);ctx.fillStyle=q.c==='♥'?'#ff6fa3':q.c==='★'?'#ffd34d':q.c==='!'?'#ff5470':'#b48cff';ctx.fillText(q.c,q.x,q.y)});
   ctx.globalAlpha=1;
@@ -517,7 +545,9 @@ addEventListener('katya:notification',e=>{
   setState('happy');
   spawn('✉',ch.x,gY-145*S,0,-48);
   spawn('♥',ch.x+18*S,gY-170*S,18,-58);
-  if(voiceEnabled&&window.KatyaNative)window.KatyaNative.speak('Tenés una notificación de '+String(app).slice(0,48));
+  const notificationText='Tenés una notificación de '+String(app).slice(0,48);
+  showSpeechBubble(notificationText);
+  if(voiceEnabled&&window.KatyaNative)window.KatyaNative.speak(notificationText);
 });
 addEventListener('katya:open-chat',()=>speak(LINES[Math.floor(Math.random()*LINES.length)]));
 addEventListener('katya:speak',e=>speak((e.detail&&e.detail.text)||'',e.detail&&e.detail.append));
