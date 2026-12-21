@@ -207,6 +207,17 @@ class MainActivity : ComponentActivity() {
         fun askBrain(text: String) {
             val message = text.trim().take(4000)
             if (message.isEmpty()) return
+            val localReply = DeviceCommandRouter.tryHandle(this@MainActivity, message)
+            if (localReply != null) {
+                val safeReply = JSONObject.quote(localReply)
+                runOnUiThread {
+                    katyaWebView?.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('katya:brain-reply',{detail:{reply:$safeReply}}));",
+                        null
+                    )
+                }
+                return
+            }
             Thread({
                 try {
                     val reply = KatyaDeviceIdentity.chat(message)
