@@ -16,7 +16,7 @@ Incluye:
 - Anuncia el nombre de la aplicación que envió la notificación y provoca una reacción animada cuando Katya está flotando.
 - No lee, almacena ni pronuncia el contenido privado de las notificaciones, mensajes, códigos ni vistas previas.
 - JavaScript bridge limitado a contenido local; solicitudes externas bloqueadas y acceso a archivos/contenido deshabilitado.
-- Vinculación voluntaria con Katya Brain mediante desafío de un solo uso y firma ECDSA P-256 con clave privada no exportable de Android Keystore.\n- Vinculación voluntaria con Katya Brain mediante desafío de un solo uso y firma ECDSA P-256 usando una clave privada no exportable de Android Keystore.\n- Sin claves API ni secretos en el APK.
+- Vinculación voluntaria con Katya Brain mediante desafío de un solo uso y firma ECDSA P-256 con clave privada no exportable de Android Keystore.\n- Vinculación con Katya Brain mediante desafío de un solo uso y firma ECDSA P-256 usando una clave privada no exportable de Android Keystore.\n- Chat móvil dedicado en /mobile/chat: exige y verifica una prueba de dispositivo de un solo uso en cada turno.\n- Contexto de conversación limitado a 18 mensajes en memoria durante la sesión; no se guarda en disco.\n- Sin claves API ni secretos en el APK.
 
 ## Activación de permisos
 
@@ -49,7 +49,7 @@ Este APK es para pruebas, no una versión firmada para publicación.
 ## Próximas etapas
 
 1. Validar en Android real la mascota flotante, permisos, arrastre, voz, anuncios, animación y detención.
-2. Exigir identidad criptográfica del dispositivo en el endpoint de chat móvil y verificarla en cada solicitud.
+2. Validar el emparejamiento y el chat seguro en un teléfono Android real.
 3. Implementar protocolo local de acciones con lista permitida y confirmación en el teléfono.
 4. Añadir entrada de voz y comprensión de pantalla con permisos explícitos e indicadores visibles.
 
