@@ -513,7 +513,7 @@ if(window.visualViewport){
     }
   });
 }
-addEventListener('resize',()=>{if(systemKeyboardOpen){gT=Math.max(H*.45,H-(innerHeight-visualViewport.height)-12);}});
+addEventListener('resize',()=>{if(systemKeyboardOpen){const vv=window.visualViewport;const inset=vv?Math.max(0,innerHeight-vv.height):0;gT=Math.max(H*.45,H-inset-12);}});
 // entrada
 addEventListener('pointermove',e=>{mx=e.clientX;my=e.clientY});
 ['pointerdown','keydown','touchstart'].forEach(ev=>addEventListener(ev,unlock,{passive:true}));
