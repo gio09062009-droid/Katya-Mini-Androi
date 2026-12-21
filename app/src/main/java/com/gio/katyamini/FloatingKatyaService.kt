@@ -565,7 +565,7 @@ class FloatingKatyaService : Service() {
         }
         val scroll = ScrollView(this).apply {
             isFillViewport = true
-            addView(log, ScrollView.LayoutParams(
+            addView(log, ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ))
