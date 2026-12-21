@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Sudadera violeta con orejitas, como la mascota del lienzo -->
+    <path android:fillColor="#6A37C4" android:pathData="M17,91 C19,74 29,67 42,64 L66,64 C80,67 89,75 91,91 L91,101 L17,101 Z" />
+    <path android:fillColor="#A874FF" android:pathData="M22,73 L15,48 C14,43 20,39 24,43 L38,56 Z" />
+    <path android:fillColor="#A874FF" android:pathData="M86,73 L93,48 C94,43 88,39 84,43 L70,56 Z" />
+    <path android:fillColor="#E8D7FF" android:pathData="M23,52 L21,47 L31,57 Z" />
+    <path android:fillColor="#E8D7FF" android:pathData="M85,52 L87,47 L77,57 Z" />
+    <!-- Cabello -->
+    <path android:fillColor="#5F2FB0" android:pathData="M25,48 C22,28 34,15 54,15 C76,15 88,30 84,51 L80,70 L28,70 Z" />
+    <path android:fillColor="#8A4FE6" android:pathData="M23,46 C19,28 34,12 54,12 C76,12 91,29 85,49 C78,39 70,34 58,34 C45,34 35,40 23,46 Z" />
+    <!-- Rostro -->
+    <path android:fillColor="#FFE4D8" android:pathData="M31,43 C31,29 41,23 54,23 C68,23 78,31 77,45 L75,58 C73,70 65,77 54,77 C43,77 34,69 32,58 Z" />
+    <!-- Flequillo -->
+    <path android:fillColor="#8A4FE6" android:pathData="M25,46 C28,29 41,20 55,21 C69,21 81,31 83,47 C75,42 70,37 66,31 C60,41 51,46 40,47 C34,47 29,47 25,46 Z" />
+    <path android:fillColor="#6A37C4" android:pathData="M43,43 C47,37 51,31 54,25 C57,33 63,39 69,43 C61,47 51,49 43,43 Z" />
+    <!-- Ojos y expresión -->
+    <path android:fillColor="#49306D" android:pathData="M40,52 C42,49 47,49 49,52 C47,57 42,57 40,52 Z" />
+    <path android:fillColor="#49306D" android:pathData="M59,52 C61,49 66,49 68,52 C66,57 61,57 59,52 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M43,51 L45,51 L45,53 L43,53 Z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M62,51 L64,51 L64,53 L62,53 Z" />
+    <path android:fillColor="#F29AAE" android:pathData="M34,60 C38,57 42,58 44,61 C41,64 37,64 34,60 Z" />
+    <path android:fillColor="#F29AAE" android:pathData="M64,61 C67,58 71,57 74,60 C71,64 67,64 64,61 Z" />
+    <path android:fillColor="#B85C83" android:pathData="M51,63 C53,61 55,61 57,63 C56,67 52,67 51,63 Z" />
+    <!-- Detalle de la capucha -->
+    <path android:fillColor="#B48CFF" android:pathData="M40,78 C46,83 62,83 68,78 L76,93 C63,99 45,99 32,93 Z" />
+    <path android:fillColor="#E8D7FF" android:pathData="M50,83 L58,83 L56,94 L52,94 Z" />
+</vector>
