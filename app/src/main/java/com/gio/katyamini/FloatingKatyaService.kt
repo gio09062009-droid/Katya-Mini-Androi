@@ -240,6 +240,7 @@ class FloatingKatyaService : Service() {
             gravity = Gravity.TOP or Gravity.START
             x = 0
             y = 0
+            alpha = 0.79f
         }
 
         val touch = View(this).apply {
@@ -339,13 +340,17 @@ class FloatingKatyaService : Service() {
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                dispatchToCharacter(
-                    "katya:overlay-drag-end",
-                    JSONObject()
-                        .put("moved", moved)
-                        .put("vx", velocityX.toDouble())
-                        .put("vy", velocityY.toDouble())
-                )
+                if (moved) {
+                    dispatchToCharacter(
+                        "katya:overlay-drag-end",
+                        JSONObject()
+                            .put("moved", true)
+                            .put("vx", velocityX.toDouble())
+                            .put("vy", velocityY.toDouble())
+                    )
+                } else if (event.actionMasked == MotionEvent.ACTION_UP) {
+                    dispatchToCharacter("katya:overlay-tap", JSONObject())
+                }
                 return true
             }
         }
