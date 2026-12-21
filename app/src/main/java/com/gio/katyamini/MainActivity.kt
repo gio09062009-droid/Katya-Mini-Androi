@@ -310,7 +310,7 @@ class MainActivity : ComponentActivity() {
                     Text("Vincular Brain")
                 }
                 Button(onClick = onOpenAccessibilitySettings) {
-                    Text("Ajustar teclado")
+                    Text("Activar control y teclado")
                 }
             }
             Text(
@@ -319,7 +319,7 @@ class MainActivity : ComponentActivity() {
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 3.dp)
             )
             Text(
-                text = "Para que Katya se coloque encima del teclado en otras apps, habilitá Katya Mini en Accesibilidad desde “Ajustar teclado”. Solo detecta la ventana y su tamaño: no lee lo que escribís. Para la mascota flotante, habilitá Mostrar sobre otras apps. Para los avisos, habilitá Acceso a notificaciones.",
+                text = "El servicio de Accesibilidad permite detectar el teclado y ejecutar acciones básicas de navegación (Inicio, Atrás y Recientes). Android requiere que lo habilites manualmente. En esta etapa no lee el contenido de tus mensajes ni realiza toques arbitrarios. Para la mascota, habilitá Mostrar sobre otras apps; para los avisos, habilitá Acceso a notificaciones.",
                 color = androidx.compose.ui.graphics.Color(0xFFD8CCF5),
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
             )
