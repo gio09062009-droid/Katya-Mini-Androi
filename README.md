@@ -16,7 +16,7 @@ Incluye:
 - Anuncia el nombre de la aplicación que envió la notificación y provoca una reacción animada cuando Katya está flotando.
 - No lee, almacena ni pronuncia el contenido privado de las notificaciones, mensajes, códigos ni vistas previas.
 - JavaScript bridge limitado a contenido local; solicitudes externas bloqueadas y acceso a archivos/contenido deshabilitado.
-- Vinculación voluntaria con Katya Brain mediante desafío de un solo uso y firma ECDSA P-256 con clave privada no exportable de Android Keystore.\n- Sin claves API ni secretos en el APK.
+- Vinculación voluntaria con Katya Brain mediante desafío de un solo uso y firma ECDSA P-256 con clave privada no exportable de Android Keystore.\n- Vinculación voluntaria con Katya Brain mediante desafío de un solo uso y firma ECDSA P-256 usando una clave privada no exportable de Android Keystore.\n- Sin claves API ni secretos en el APK.
 
 ## Activación de permisos
 
