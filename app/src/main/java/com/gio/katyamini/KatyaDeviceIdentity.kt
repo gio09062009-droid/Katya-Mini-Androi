@@ -149,13 +149,12 @@ object KatyaDeviceIdentity {
     }
 
     private fun createDeviceProof(key: DeviceKey, targetPath: String, payload: JSONObject): JSONObject {
+        // Send the exact action payload so Brain can calculate its own
+        // canonical hash. The challenge is therefore bound to the real request.
         val challengeRequest = JSONObject()
             .put("publicKeySpki", key.publicKeySpki)
             .put("targetPath", targetPath)
-            .put("payload", if (targetPath == "/mobile/chat") JSONObject() else JSONObject(payload.toString()))
-        if (targetPath == "/mobile/chat") {
-            challengeRequest.put("contextHash", contextHash(targetPath, payload))
-        }
+            .put("payload", JSONObject(payload.toString()))
 
         val challenge = post("/identity/challenge", challengeRequest)
         val challengeId = challenge.optString("challengeId")
