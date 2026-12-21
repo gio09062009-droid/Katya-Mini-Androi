@@ -40,6 +40,7 @@ import kotlin.math.hypot
 class FloatingKatyaService : Service() {
     companion object {
         const val ACTION_STOP = "com.gio.katyamini.action.STOP_FLOATING"
+        const val ACTION_VOICE_RESULT = "com.gio.katyamini.action.VOICE_RESULT"
         @Volatile var isRunning: Boolean = false
             private set
         private const val CHANNEL_ID = "katya_mini_companion_quiet_v2"
@@ -59,6 +60,7 @@ class FloatingKatyaService : Service() {
     @Volatile private var voiceEnabled = true
     private val handler = Handler(Looper.getMainLooper())
     private var receiverRegistered = false
+    private var voiceReceiverRegistered = false
     private var touchDownX = 0f
     private var touchDownY = 0f
     private var previousX = 0f
@@ -76,6 +78,31 @@ class FloatingKatyaService : Service() {
         }
     }
 
+    private val voiceResultReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val error = intent?.getStringExtra("error")
+            val spoken = intent?.getStringExtra("text")?.trim().orEmpty()
+            if (error != null || spoken.isBlank()) {
+                dispatchToCharacter("katya:speak", JSONObject().put("text", error ?: "No te escuché bien. Probá otra vez."))
+                return
+            }
+            dispatchToCharacter("katya:user-said", JSONObject().put("text", spoken.take(500)))
+            Thread({
+                try {
+                    val reply = KatyaDeviceIdentity.chat(spoken.take(4000))
+                    handler.post {
+                        dispatchToCharacter("katya:speak", JSONObject().put("text", reply.take(1200)))
+                    }
+                } catch (e: Exception) {
+                    val message = e.message?.take(180) ?: "No pude conectar con Katya Brain."
+                    handler.post {
+                        dispatchToCharacter("katya:speak", JSONObject().put("text", message))
+                    }
+                }
+            }, "katya-floating-voice-chat").start()
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
@@ -87,6 +114,13 @@ class FloatingKatyaService : Service() {
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         receiverRegistered = true
+        ContextCompat.registerReceiver(
+            this,
+            voiceResultReceiver,
+            IntentFilter(ACTION_VOICE_RESULT),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        voiceReceiverRegistered = true
         tts = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 val engine = tts
@@ -188,6 +222,11 @@ class FloatingKatyaService : Service() {
         fun updateHitbox(x: Float, y: Float, width: Float, height: Float) {
             handler.post { updateTouchWindow(x, y, width, height) }
         }
+
+        @JavascriptInterface
+        fun playNativeTap() {
+            handler.post { dispatchToCharacter("katya:native-touch", JSONObject()) }
+        }
     }
 
     private fun showFloatingKatya() {
@@ -203,6 +242,7 @@ class FloatingKatyaService : Service() {
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
             settings.javaScriptEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
             settings.domStorageEnabled = false
             settings.allowFileAccess = false
             settings.allowContentAccess = false
@@ -332,6 +372,7 @@ class FloatingKatyaService : Service() {
         val density = resources.displayMetrics.density.coerceAtLeast(1f)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                dispatchToCharacter("katya:native-touch", JSONObject())
                 touchDownX = event.rawX / density
                 touchDownY = event.rawY / density
                 previousX = touchDownX
@@ -422,7 +463,7 @@ class FloatingKatyaService : Service() {
         }
         panel.addView(title)
         item("Escribirle") { openMainAction(MainActivity.ACTION_OPEN_CHAT) }
-        item("Hablar") { openMainAction(MainActivity.ACTION_START_VOICE) }
+        item("Hablar") { startVoiceCapture() }
         item("¿Ves mi pantalla? · Próximamente", enabled = false)
 
         val screenWidth = resources.displayMetrics.widthPixels
@@ -458,6 +499,18 @@ class FloatingKatyaService : Service() {
             try { if (view.isAttachedToWindow) windowManager.removeView(view) } catch (_: Exception) {}
         }
         actionMenuView = null
+    }
+
+    private fun startVoiceCapture() {
+        removeActionMenu()
+        try {
+            startActivity(
+                Intent(this, KatyaVoiceCaptureActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Exception) {
+            dispatchToCharacter("katya:speak", JSONObject().put("text", "No pude iniciar el micrófono."))
+        }
     }
 
     private fun openMainAction(action: String) {
@@ -513,6 +566,10 @@ class FloatingKatyaService : Service() {
         if (receiverRegistered) {
             try { unregisterReceiver(notificationReceiver) } catch (_: Exception) {}
             receiverRegistered = false
+        }
+        if (voiceReceiverRegistered) {
+            try { unregisterReceiver(voiceResultReceiver) } catch (_: Exception) {}
+            voiceReceiverRegistered = false
         }
         tts?.stop()
         tts?.shutdown()
