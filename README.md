@@ -4,7 +4,7 @@ Aplicación Android nativa para la mascota interactiva Katya Mini.
 
 ## Estado actual
 
-**Versión 0.4.0 — chibi integrada, voz local, servicio flotante y anuncios de notificaciones por app.**
+**Versión 0.5.0 — chibi, voz, servicio flotante, avisos y vinculación criptográfica del dispositivo.**
 
 Incluye:
 - Aplicación Android nativa con Kotlin y Jetpack Compose.
@@ -16,7 +16,7 @@ Incluye:
 - Anuncia el nombre de la aplicación que envió la notificación y provoca una reacción animada cuando Katya está flotando.
 - No lee, almacena ni pronuncia el contenido privado de las notificaciones, mensajes, códigos ni vistas previas.
 - JavaScript bridge limitado a contenido local; solicitudes externas bloqueadas y acceso a archivos/contenido deshabilitado.
-- Sin claves API ni secretos en el APK.
+- Vinculación voluntaria con Katya Brain mediante desafío de un solo uso y firma ECDSA P-256 con clave privada no exportable de Android Keystore.\n- Sin claves API ni secretos en el APK.
 
 ## Activación de permisos
 
@@ -33,7 +33,7 @@ El acceso a notificaciones es opcional y revocable desde Ajustes de Android. Kat
 - La voz es TTS del dispositivo, no una conversación conectada a Katya Brain.
 - Los avisos se anuncian por nombre de aplicación, no por contenido del mensaje.
 - La reacción al teclado sigue siendo una simulación dentro de la demo, no detección del teclado global.
-- No hay captura de pantalla, accesibilidad, control global del teléfono ni conexión autenticada al Brain.
+- La vinculación criptográfica identifica este teléfono ante el servicio de Skills; el chat general todavía no exige esa identidad y no debe considerarse autenticado.\n- No hay captura de pantalla, accesibilidad ni control global del teléfono.
 
 ## Compilar
 
@@ -49,7 +49,7 @@ Este APK es para pruebas, no una versión firmada para publicación.
 ## Próximas etapas
 
 1. Validar en Android real la mascota flotante, permisos, arrastre, voz, anuncios, animación y detención.
-2. Añadir identidad criptográfica del dispositivo y conexión autenticada con Katya Brain.
+2. Exigir identidad criptográfica del dispositivo en el endpoint de chat móvil y verificarla en cada solicitud.
 3. Implementar protocolo local de acciones con lista permitida y confirmación en el teléfono.
 4. Añadir entrada de voz y comprensión de pantalla con permisos explícitos e indicadores visibles.
 
