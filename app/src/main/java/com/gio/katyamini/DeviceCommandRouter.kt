@@ -44,7 +44,27 @@ object DeviceCommandRouter {
     fun tryHandle(context: Context, rawText: String): String? {
         val text = rawText.trim().lowercase()
         if (text.isEmpty()) return null
-        when (normalize(text)) {
+
+        val normalizedCommand = normalize(text)
+        if (normalizedCommand in setOf(
+                "que ves", "que ves en pantalla", "lee la pantalla",
+                "lee mi pantalla", "que hay en pantalla", "describe la pantalla"
+            )
+        ) {
+            return KatyaKeyboardAccessibilityService.readVisibleScreen()
+        }
+
+        val clickMatch = Regex("""^(?:toca|pulsa|presiona|apreta) (.+)$""").matchEntire(normalizedCommand)
+        if (clickMatch != null) {
+            return KatyaKeyboardAccessibilityService.clickVisibleLabel(clickMatch.groupValues[1])
+        }
+
+        val typeMatch = Regex("""^(?:escribe|escribi|escribime|escribir) (.+)$""").matchEntire(normalizedCommand)
+        if (typeMatch != null) {
+            return KatyaKeyboardAccessibilityService.typeIntoFocusedField(typeMatch.groupValues[1])
+        }
+
+        when (normalizedCommand) {
             "volver atras", "volver", "atras", "retroceder" ->
                 return performNavigation(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK, "Volví a la pantalla anterior.")
             "ir al inicio", "anda al inicio", "inicio", "pantalla principal", "volver al inicio" ->
