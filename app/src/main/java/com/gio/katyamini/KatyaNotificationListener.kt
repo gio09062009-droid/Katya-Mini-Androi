@@ -62,7 +62,7 @@ class KatyaNotificationListener : NotificationListenerService() {
 
         // Only announce the app name. Private notification text, previews and OTPs
         // are deliberately not read or stored.
-        if (ttsReady) {
+        if (!FloatingKatyaService.isRunning && ttsReady) {
             tts?.speak(
                 announcement,
                 TextToSpeech.QUEUE_ADD,
