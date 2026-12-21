@@ -100,6 +100,11 @@ class FloatingKatyaService : Service() {
                 return
             }
             dispatchToCharacter("katya:user-said", JSONObject().put("text", spoken.take(500)))
+            val localReply = DeviceCommandRouter.tryHandle(this@FloatingKatyaService, spoken)
+            if (localReply != null) {
+                dispatchToCharacter("katya:speak", JSONObject().put("text", localReply.take(1200)))
+                return
+            }
             Thread({
                 try {
                     val reply = KatyaDeviceIdentity.chat(spoken.take(4000))
@@ -631,6 +636,12 @@ class FloatingKatyaService : Service() {
             if (message.isBlank()) return
             input.text?.clear()
             appendLine("Vos", message)
+            val localReply = DeviceCommandRouter.tryHandle(this@FloatingKatyaService, message)
+            if (localReply != null) {
+                appendLine("Katya", localReply)
+                dispatchToCharacter("katya:speak", JSONObject().put("text", localReply.take(1200)))
+                return
+            }
             send.isEnabled = false
             send.alpha = .55f
             Thread({
