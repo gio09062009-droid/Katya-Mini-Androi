@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
@@ -40,6 +41,7 @@ import java.io.ByteArrayInputStream
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+    private val pairingStatus = mutableStateOf("Dispositivo todavía no vinculado")
     companion object {
         @Volatile var isVisible: Boolean = false
             private set
@@ -96,10 +98,25 @@ class MainActivity : ComponentActivity() {
                     onWebViewCreated = { katyaWebView = it },
                     onStartFloating = { startFloatingKatya() },
                     onStopFloating = { stopService(Intent(this, FloatingKatyaService::class.java)) },
-                    onOpenNotificationSettings = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                    onOpenNotificationSettings = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+                    onPairDevice = { pairDevice() },
+                    pairingStatus = pairingStatus.value
                 )
             }
         }
+    }
+
+    private fun pairDevice() {
+        pairingStatus.value = "Conectando con Katya Brain…"
+        Thread({
+            try {
+                val result = KatyaDeviceIdentity.pairAndVerify()
+                runOnUiThread { pairingStatus.value = result }
+            } catch (error: Exception) {
+                val message = error.message?.take(180) ?: "Error de conexión."
+                runOnUiThread { pairingStatus.value = "No se pudo vincular: $message" }
+            }
+        }, "katya-brain-pairing").start()
     }
 
     private fun startFloatingKatya() {
@@ -145,7 +162,9 @@ class MainActivity : ComponentActivity() {
         onWebViewCreated: (WebView) -> Unit,
         onStartFloating: () -> Unit,
         onStopFloating: () -> Unit,
-        onOpenNotificationSettings: () -> Unit
+        onOpenNotificationSettings: () -> Unit,
+        onPairDevice: () -> Unit,
+        pairingStatus: String
     ) {
         Column(
             modifier = Modifier
@@ -173,6 +192,19 @@ class MainActivity : ComponentActivity() {
                     Text("Activar avisos")
                 }
             }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(onClick = onPairDevice) {
+                    Text("Vincular Brain")
+                }
+            }
+            Text(
+                text = pairingStatus,
+                color = androidx.compose.ui.graphics.Color(0xFFBDA7F5),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 3.dp)
+            )
             Text(
                 text = "Para la mascota flotante, habilitá Mostrar sobre otras apps. Para los avisos, habilitá Katya Mini en Acceso a notificaciones. Katya anuncia el nombre de la app, no el contenido privado.",
                 color = androidx.compose.ui.graphics.Color(0xFFD8CCF5),
