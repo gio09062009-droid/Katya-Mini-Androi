@@ -517,6 +517,7 @@ addEventListener('resize',()=>{if(systemKeyboardOpen){const vv=window.visualView
 // entrada
 addEventListener('pointermove',e=>{mx=e.clientX;my=e.clientY});
 ['pointerdown','keydown','touchstart'].forEach(ev=>addEventListener(ev,unlock,{passive:true}));
+addEventListener('katya:native-touch',unlock);
 const act=()=>{const T=performance.now()/1000,was=T-lastAct>AFK_S;lastAct=T;if(was&&(ch.st==='dance'||ch.st==='sleep')){SFX.surprise();setState('idle');spawn('!',ch.x+20*S,gY-125*S,0,-20)}};
 ['pointermove','pointerdown','keydown','touchstart','scroll','wheel'].forEach(ev=>addEventListener(ev,act,{passive:true}));
 let overlayDragging=false;
