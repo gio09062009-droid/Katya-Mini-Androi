@@ -2,6 +2,9 @@ package com.gio.katyamini
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -31,17 +34,44 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.dp
 import androidx.webkit.WebViewAssetLoader
+import androidx.core.content.ContextCompat
+import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        @Volatile var isVisible: Boolean = false
+            private set
+    }
     private var katyaWebView: WebView? = null
     private var textToSpeech: TextToSpeech? = null
     @Volatile private var ttsReady = false
     @Volatile private var voiceEnabled = true
+    private var notificationReceiverRegistered = false
+    private val notificationReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (!isVisible || FloatingKatyaService.isRunning) return
+            val appName = intent?.getStringExtra("app_name") ?: "una aplicación"
+            val safeName = JSONObject.quote(appName.take(48))
+            katyaWebView?.post {
+                katyaWebView?.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('katya:notification',{detail:{app:$safeName}}));",
+                    null
+                )
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ContextCompat.registerReceiver(
+            this,
+            notificationReceiver,
+            IntentFilter(KatyaNotificationListener.ACTION_KATYA_NOTIFICATION),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        notificationReceiverRegistered = true
         textToSpeech = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 val engine = textToSpeech
@@ -197,7 +227,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        isVisible = true
+    }
+
+    override fun onPause() {
+        isVisible = false
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        if (notificationReceiverRegistered) {
+            try { unregisterReceiver(notificationReceiver) } catch (_: Exception) {}
+            notificationReceiverRegistered = false
+        }
         katyaWebView?.apply {
             removeJavascriptInterface("KatyaNative")
             stopLoading()
