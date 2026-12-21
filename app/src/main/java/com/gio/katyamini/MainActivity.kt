@@ -319,7 +319,7 @@ class MainActivity : ComponentActivity() {
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 3.dp)
             )
             Text(
-                text = "El servicio de Accesibilidad permite detectar el teclado y ejecutar acciones básicas de navegación (Inicio, Atrás y Recientes). Android requiere que lo habilites manualmente. En esta etapa no lee el contenido de tus mensajes ni realiza toques arbitrarios. Para la mascota, habilitá Mostrar sobre otras apps; para los avisos, habilitá Acceso a notificaciones.",
+                text = "Accesibilidad permite detectar el teclado, leer etiquetas y textos visibles cuando se lo pedís, tocar botones visibles por su nombre y escribir en el campo seleccionado sin enviarlo. No lee contraseñas ni activa botones sensibles como Enviar, Eliminar o Comprar. También permite Inicio, Atrás y Recientes. Android requiere que habilites el servicio manualmente. Para la mascota, habilitá Mostrar sobre otras apps; para los avisos, habilitá Acceso a notificaciones.",
                 color = androidx.compose.ui.graphics.Color(0xFFD8CCF5),
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
             )
