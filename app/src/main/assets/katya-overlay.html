@@ -73,7 +73,7 @@ function fit(){
   cv.width=innerWidth*dpr;cv.height=innerHeight*dpr;
   cv.style.width=innerWidth+'px';cv.style.height=innerHeight+'px';
   kc.width=innerWidth*dpr;kc.height=innerHeight*dpr;kc.style.width=innerWidth+'px';kc.style.height=innerHeight+'px';
-  S=W<500?.8:1;gT=H-12;if(gY===undefined)gY=gT;dirty=true;
+  S=Math.max(.78,Math.min(1.12,Math.min(W/390,H/780)));gT=H-12;if(gY===undefined)gY=gT;dirty=true;
 }
 fit();addEventListener('resize',fit);
 if(window.visualViewport){visualViewport.addEventListener('resize',fit);visualViewport.addEventListener('scroll',fit)}
@@ -237,7 +237,13 @@ function draw(T){
   const bw=90*S,bh=135*S;
   const top=ch.st==='kbd'?gY-ch.h-70*S:gY-ch.h-bh,hh=ch.st==='kbd'?70*S:bh;
   const hw=(ch.st==='kbd'?130*S:bw)+'px',hh2=hh+'px',ht='translate('+(ch.x-(ch.st==='kbd'?65*S:bw/2))+'px,'+top+'px)';
-  if(hk!==hw+hh2+ht){hk=hw+hh2+ht;hit.style.width=hw;hit.style.height=hh2;hit.style.transform=ht}
+  if(hk!==hw+hh2+ht){
+    hk=hw+hh2+ht;hit.style.width=hw;hit.style.height=hh2;hit.style.transform=ht;
+    if(window.KatyaNative&&window.KatyaNative.updateHitbox){
+      const hx=ch.x-(ch.st==='kbd'?65*S:bw/2),hy=top,ww=ch.st==='kbd'?130*S:bw,hh=ch.st==='kbd'?70*S:bh;
+      window.KatyaNative.updateHitbox(hx,hy,ww,hh);
+    }
+  }
 }
 let AC=null,muted=false,master=null,noiseBuf=null;
 function audioInit(){
@@ -434,6 +440,35 @@ addEventListener('pointermove',e=>{mx=e.clientX;my=e.clientY});
 ['pointerdown','keydown','touchstart'].forEach(ev=>addEventListener(ev,unlock,{passive:true}));
 const act=()=>{const T=performance.now()/1000,was=T-lastAct>AFK_S;lastAct=T;if(was&&(ch.st==='dance'||ch.st==='sleep')){SFX.surprise();setState('idle');spawn('!',ch.x+20*S,gY-125*S,0,-20)}};
 ['pointermove','pointerdown','keydown','touchstart','scroll','wheel'].forEach(ev=>addEventListener(ev,act,{passive:true}));
+let overlayDragging=false;
+addEventListener('katya:overlay-tap',()=>{
+  dispatchEvent(new CustomEvent('katya:open-chat'));SFX.tap();
+  spawn('♥',ch.x,gY-125*S,0,-35);
+});
+addEventListener('katya:overlay-drag-start',()=>{
+  overlayDragging=true;SFX.grab();setState('drag');
+});
+addEventListener('katya:overlay-drag-move',e=>{
+  if(!overlayDragging)return;
+  const d=e.detail||{};
+  ch.x=Math.max(34*S,Math.min(W-34*S,Number(d.x)||ch.x));
+  ch.h=Math.max(0,gY-(Number(d.y)||gY)-50*S);
+  ch.vy=0;ch.vx=Number(d.vx)||0;
+});
+addEventListener('katya:overlay-drag-end',e=>{
+  if(!overlayDragging)return;
+  overlayDragging=false;
+  const d=e.detail||{};
+  if(!d.moved){dispatchEvent(new CustomEvent('katya:overlay-tap'));return}
+  const vx=Number(d.vx)||0,vy=Number(d.vy)||0;
+  if(Math.hypot(vx,vy)>600){
+    ch.vx=Math.max(-2000,Math.min(2000,vx));
+    ch.vy=Math.max(-2000,Math.min(2000,-vy));
+    SFX.whoosh();setState('thrown');
+  }else{
+    ch.vy=-vy*.12;setState('fall');
+  }
+});
 hit.addEventListener('pointerdown',e=>{
   hit.setPointerCapture(e.pointerId);
   drag={t0:performance.now(),x0:e.clientX,y0:e.clientY,moved:false,vx:0,vy:0,tl:performance.now(),px:ch.x,ph:ch.h};
