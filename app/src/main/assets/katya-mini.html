@@ -49,7 +49,12 @@ input{width:100%}
 </main>
 <div class="card" id="chat">
   <strong>Chat de Katya</strong>
-  <p id="kmsg" style="min-height:4.4em;color:var(--fg)"></p><p style="font-size:12px">Prototipo: al integrarlo con tu chat real, se envía el evento <code>katya:speak</code> con el texto.</p>
+  <p id="kmsg" style="min-height:4.4em;color:var(--fg)"></p>
+  <div style="display:flex;gap:6px;align-items:center">
+    <input id="chatInput" placeholder="Escribile a Katya…" autocomplete="off" style="flex:1;min-width:0">
+    <button id="sendChat" type="button">Enviar</button>
+  </div>
+  <p id="chatStatus" style="font-size:12px;color:var(--mut);min-height:1.2em"></p>
   <button id="x">Cerrar</button>
 </div>
 <canvas id="c"></canvas><canvas id="k"></canvas>
@@ -469,6 +474,27 @@ document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{
 });
 const snd=document.getElementById('snd');
 snd.onclick=()=>{unlock();muted=!muted;snd.textContent=muted?'Sonido: no':'Sonido: sí';if(!muted)setTimeout(()=>SFX.tap(),80)};
+const chatInput=document.getElementById('chatInput');
+const sendChat=document.getElementById('sendChat');
+const chatStatus=document.getElementById('chatStatus');
+function sendBrainMessage(){
+  const value=chatInput.value.trim();
+  if(!value||sendChat.disabled)return;
+  if(!window.KatyaNative||!window.KatyaNative.askBrain){chatStatus.textContent='El chat seguro no está disponible en este momento.';return}
+  sendChat.disabled=true;chatStatus.textContent='Katya está pensando…';chatInput.value='';
+  window.KatyaNative.askBrain(value);
+}
+sendChat.onclick=sendBrainMessage;
+chatInput.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendBrainMessage()}});
+addEventListener('katya:brain-reply',e=>{
+  sendChat.disabled=false;chatStatus.textContent='';
+  speak((e.detail&&e.detail.reply)||'No llegó una respuesta.');
+});
+addEventListener('katya:brain-error',e=>{
+  sendChat.disabled=false;
+  chatStatus.textContent='No se pudo conectar.';
+  document.getElementById('kmsg').textContent=(e.detail&&e.detail.error)||'Intentá de nuevo.';
+});
 const voiceBtn=document.getElementById('voice');
 voiceBtn.onclick=()=>{voiceEnabled=!voiceEnabled;voiceBtn.textContent=voiceEnabled?'Voz: sí':'Voz: no';if(window.KatyaNative)window.KatyaNative.setVoiceEnabled(voiceEnabled)};
 const inp=document.getElementById('t');
