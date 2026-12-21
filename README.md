@@ -11,6 +11,7 @@ Incluye:
 - Prototipo original katya-mini-0.2.html empaquetado como recurso local.
 - Chibi Canvas con caminar, sentarse, dormir, saltar, trepar, bailar, hablar, arrastre, lanzamiento, partículas y efectos sonoros.
 - Voz local Android TTS, con botón para silenciar y preferencia es-PY con alternativa es-ES.
+- Entrada de voz bajo demanda desde el botón Hablar; solicita permiso de micrófono solo al usarlo y envía la transcripción al chat autenticado.
 - Servicio flotante Android separado, con ventana overlay, asa para arrastrar, movimiento ocasional y notificación persistente con acción Detener.
 - Acceso opcional a notificaciones de Android mediante el servicio oficial NotificationListenerService.
 - Anuncia el nombre de la aplicación que envió la notificación y provoca una reacción animada cuando Katya está flotando.
@@ -30,7 +31,7 @@ El acceso a notificaciones es opcional y revocable desde Ajustes de Android. Kat
 
 - El servicio flotante y el lector de notificaciones ya compilan, pero necesitan validación en un teléfono Android real.
 - La notificación persistente de Katya indica que la mascota está activa; no es un mensaje recibido de otra aplicación.
-- La voz es TTS del dispositivo, no una conversación conectada a Katya Brain.
+- La voz de salida es TTS del dispositivo; la entrada usa el reconocedor de voz del sistema. No hay escucha permanente ni palabra de activación en segundo plano.
 - Los avisos se anuncian por nombre de aplicación, no por contenido del mensaje.
 - La reacción al teclado sigue siendo una simulación dentro de la demo, no detección del teclado global.
 - La vinculación criptográfica identifica este teléfono ante el servicio de Skills; el chat general todavía no exige esa identidad y no debe considerarse autenticado.\n- No hay captura de pantalla, accesibilidad ni control global del teléfono.
