@@ -8,6 +8,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.security.KeyPairGenerator
+import java.security.MessageDigest
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.Signature
@@ -115,11 +116,45 @@ object KatyaDeviceIdentity {
         return base64Url(derEcdsaToP1363(signer.sign()))
     }
 
+    private fun canonicalJson(value: Any?): String = when (value) {
+        is JSONObject -> {
+            val keys = value.keys().asSequence().toList().sorted()
+            keys.joinToString(prefix = "{", postfix = "}") { key ->
+                JSONObject.quote(key) + ":" + canonicalJson(value.get(key))
+            }
+        }
+        is org.json.JSONArray -> {
+            (0 until value.length()).joinToString(prefix = "[", postfix = "]") { index ->
+                canonicalJson(value.get(index))
+            }
+        }
+        JSONObject.NULL -> "null"
+        is String -> JSONObject.quote(value)
+        is Number, is Boolean -> value.toString()
+        null -> "null"
+        else -> throw IllegalArgumentException("Tipo JSON no admitido en la firma.")
+    }
+
+    private fun contextHash(targetPath: String, payload: JSONObject): String {
+        val envelope = JSONObject()
+            .put("method", "POST")
+            .put("path", targetPath)
+            .put("payload", JSONObject(payload.toString()))
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(canonicalJson(envelope).toByteArray(StandardCharsets.UTF_8))
+        return digest.joinToString("") { byte ->
+            (byte.toInt() and 0xff).toString(16).padStart(2, '0')
+        }
+    }
+
     private fun createDeviceProof(key: DeviceKey, targetPath: String, payload: JSONObject): JSONObject {
         val challengeRequest = JSONObject()
             .put("publicKeySpki", key.publicKeySpki)
             .put("targetPath", targetPath)
-            .put("payload", JSONObject(payload.toString()))
+            .put("payload", if (targetPath == "/mobile/chat") JSONObject() else JSONObject(payload.toString()))
+        if (targetPath == "/mobile/chat") {
+            challengeRequest.put("contextHash", contextHash(targetPath, payload))
+        }
 
         val challenge = post("/identity/challenge", challengeRequest)
         val challengeId = challenge.optString("challengeId")
