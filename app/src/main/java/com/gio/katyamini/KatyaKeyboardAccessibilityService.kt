@@ -57,8 +57,22 @@ class KatyaKeyboardAccessibilityService : AccessibilityService() {
         }
     }
 
+    /** Prefer the foreground app window, never Katya's own floating chat window. */
+    private fun externalAppRoot(): AccessibilityNodeInfo? {
+        return try {
+            windows.firstOrNull { window ->
+                window.type == AccessibilityWindowInfo.TYPE_APPLICATION &&
+                    window.root?.let { root ->
+                        root.packageName?.toString() != packageName && root.isVisibleToUser
+                    } == true
+            }?.root
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun readVisibleScreenInternal(): String {
-        val root = try { rootInActiveWindow } catch (_: Exception) { null }
+        val root = externalAppRoot()
             ?: return "No puedo leer esta pantalla ahora. Puede ser una pantalla protegida o una ventana del sistema."
         val lines = LinkedHashSet<String>()
         collectVisibleLabels(root, lines, 0)
@@ -87,7 +101,7 @@ class KatyaKeyboardAccessibilityService : AccessibilityService() {
         if (isSensitiveAction(label)) {
             return "Ese control puede enviar, borrar, comprar o modificar algo importante. Por seguridad todavía no lo activo automáticamente."
         }
-        val root = try { rootInActiveWindow } catch (_: Exception) { null }
+        val root = externalAppRoot()
             ?: return "No puedo acceder a los controles de esta pantalla."
         val target = findClickableLabel(root, label, 0)
             ?: return "No encontré un botón visible llamado «$label». Decime el texto tal como aparece."
@@ -119,7 +133,7 @@ class KatyaKeyboardAccessibilityService : AccessibilityService() {
     private fun typeIntoFocusedFieldInternal(value: String): String {
         val text = value.take(1000)
         if (text.isBlank()) return "Decime qué texto querés escribir."
-        val root = try { rootInActiveWindow } catch (_: Exception) { null }
+        val root = externalAppRoot()
             ?: return "No puedo acceder al campo de escritura de esta pantalla."
         val focused = findFocusedEditable(root, 0)
             ?: return "Primero seleccioná un campo de texto. No encontré un campo editable activo."
