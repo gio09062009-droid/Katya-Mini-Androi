@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
     }
     private var katyaWebView: WebView? = null
     private var pendingFloatingAction: String? = null
+    private var waitingForOverlayPermission = false
     private val speechRecognitionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -183,6 +184,7 @@ class MainActivity : ComponentActivity() {
 
     private fun startFloatingKatya() {
         if (!Settings.canDrawOverlays(this)) {
+            waitingForOverlayPermission = true
             val intent = Intent(
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.parse("package:$packageName")
@@ -392,6 +394,12 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         isVisible = true
+        if (waitingForOverlayPermission) {
+            waitingForOverlayPermission = false
+            if (Settings.canDrawOverlays(this)) {
+                startForegroundService(Intent(this, FloatingKatyaService::class.java))
+            }
+        }
     }
 
     override fun onPause() {
