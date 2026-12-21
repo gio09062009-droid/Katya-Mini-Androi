@@ -65,7 +65,8 @@ class MainActivity : ComponentActivity() {
                     assetLoader = assetLoader,
                     onWebViewCreated = { katyaWebView = it },
                     onStartFloating = { startFloatingKatya() },
-                    onStopFloating = { stopService(Intent(this, FloatingKatyaService::class.java)) }
+                    onStopFloating = { stopService(Intent(this, FloatingKatyaService::class.java)) },
+                    onOpenNotificationSettings = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
                 )
             }
         }
@@ -113,7 +114,8 @@ class MainActivity : ComponentActivity() {
         assetLoader: WebViewAssetLoader,
         onWebViewCreated: (WebView) -> Unit,
         onStartFloating: () -> Unit,
-        onStopFloating: () -> Unit
+        onStopFloating: () -> Unit,
+        onOpenNotificationSettings: () -> Unit
     ) {
         Column(
             modifier = Modifier
@@ -133,8 +135,16 @@ class MainActivity : ComponentActivity() {
                     Text("Detener")
                 }
             }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(onClick = onOpenNotificationSettings) {
+                    Text("Activar avisos")
+                }
+            }
             Text(
-                text = "Si Android solicita permiso para mostrarse sobre otras apps, habilitalo y volvé a tocar Activar.",
+                text = "Para la mascota flotante, habilitá Mostrar sobre otras apps. Para los avisos, habilitá Katya Mini en Acceso a notificaciones. Katya anuncia el nombre de la app, no el contenido privado.",
                 color = androidx.compose.ui.graphics.Color(0xFFD8CCF5),
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
             )
