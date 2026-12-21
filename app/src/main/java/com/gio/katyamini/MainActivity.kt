@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,9 +41,16 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.consume
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.round
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.offset
 
 private val Background = Color(0xFF10121A)
 private val Panel = Color(0xFF1B1F2B)
@@ -63,6 +71,7 @@ private enum class KatyaMood { IDLE, HAPPY, SLEEPY, DANCE }
 private fun KatyaMiniApp() {
     var mood by remember { mutableStateOf(KatyaMood.IDLE) }
     var message by remember { mutableStateOf("Holis. Soy Katya Mini ✨") }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
 
     val movement = rememberInfiniteTransition(label = "katya-idle")
     val bob by movement.animateFloat(
@@ -107,9 +116,21 @@ private fun KatyaMiniApp() {
                         Box(
                             modifier = Modifier
                                 .size(width = 270.dp, height = 300.dp)
+                                .offset { IntOffset(dragOffset.x.roundToInt(), dragOffset.y.roundToInt()) }
                                 .graphicsLayer {
                                     translationY = if (mood == KatyaMood.SLEEPY) 8f else bob
                                     rotationZ = if (mood == KatyaMood.DANCE) 4f else 0f
+                                    scaleX = if (mood == KatyaMood.DANCE) 1.025f else 1f
+                                    scaleY = if (mood == KatyaMood.DANCE) 0.975f else 1f
+                                }
+                                .pointerInput(Unit) {
+                                    detectDragGestures { change, dragAmount ->
+                                        change.consume()
+                                        dragOffset = Offset(
+                                            x = (dragOffset.x + dragAmount.x).coerceIn(-70f, 70f),
+                                            y = (dragOffset.y + dragAmount.y).coerceIn(-45f, 45f)
+                                        )
+                                    }
                                 }
                                 .clickable {
                                     mood = KatyaMood.HAPPY
@@ -159,6 +180,7 @@ private fun KatyaMiniApp() {
                 Button(
                     onClick = {
                         mood = KatyaMood.IDLE
+                        dragOffset = Offset.Zero
                         message = "Holis. Soy Katya Mini ✨"
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -170,7 +192,7 @@ private fun KatyaMiniApp() {
 
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Primera base nativa. La mascota aún vive dentro de la app; la ventana flotante llegará en otra etapa con permiso de Android.",
+                    "Podés tocar a Katya o arrastrarla un poquito. La ventana flotante sobre otras apps llegará en otra etapa con permiso de Android.",
                     color = TextMuted,
                     fontSize = 10.sp,
                     lineHeight = 14.sp
