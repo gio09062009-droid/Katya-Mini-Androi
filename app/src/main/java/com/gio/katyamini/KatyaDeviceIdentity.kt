@@ -1,0 +1,142 @@
+package com.gio.katyamini
+
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.charset.StandardCharsets
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.PrivateKey
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+
+object KatyaDeviceIdentity {
+    private const val KEY_ALIAS = "katya-mini-device-p256-v1"
+    private const val BRAIN_URL = "https://katia-braine.gio09062009.workers.dev"
+
+    private data class DeviceKey(val privateKey: PrivateKey, val publicKeySpki: String)
+
+    private fun base64Url(bytes: ByteArray): String =
+        Base64.encodeToString(
+            bytes,
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
+
+    private fun getOrCreateDeviceKey(): DeviceKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (!store.containsAlias(KEY_ALIAS)) {
+            val generator = KeyPairGenerator.getInstance(
+                KeyProperties.KEY_ALGORITHM_EC,
+                "AndroidKeyStore"
+            )
+            val spec = KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY
+            )
+                .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                .setDigests(KeyProperties.DIGEST_SHA256)
+                .setUserAuthenticationRequired(false)
+                .build()
+            generator.initialize(spec)
+            generator.generateKeyPair()
+        }
+
+        val privateKey = store.getKey(KEY_ALIAS, null) as? PrivateKey
+            ?: throw IllegalStateException("No se pudo recuperar la clave privada del teléfono.")
+        val publicKey = store.getCertificate(KEY_ALIAS)?.publicKey
+            ?: throw IllegalStateException("No se pudo recuperar la clave pública del teléfono.")
+        return DeviceKey(privateKey, base64Url(publicKey.encoded))
+    }
+
+    private fun post(path: String, body: JSONObject): JSONObject {
+        val connection = (URL(BRAIN_URL + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 10_000
+            readTimeout = 15_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Cache-Control", "no-store")
+        }
+        try {
+            connection.outputStream.use {
+                it.write(body.toString().toByteArray(StandardCharsets.UTF_8))
+            }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val raw = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val response = try { JSONObject(raw) } catch (_: Exception) {
+                throw IllegalStateException("Katya Brain devolvió una respuesta que no es JSON (HTTP $status).")
+            }
+            if (status !in 200..299 || !response.optBoolean("ok")) {
+                throw IllegalStateException(
+                    response.optString("error").ifBlank { "La conexión segura falló (HTTP $status)." }
+                )
+            }
+            return response
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun derEcdsaToP1363(der: ByteArray): ByteArray {
+        var offset = 0
+        require(der.size >= 8 && der[offset++].toInt() == 0x30) {
+            "La firma ECDSA no tiene formato DER."
+        }
+        val sequenceLength = der[offset++].toInt() and 0xff
+        require(sequenceLength == der.size - offset) { "Longitud DER inválida." }
+
+        fun readInteger(): ByteArray {
+            require(der[offset++].toInt() == 0x02) { "Entero ECDSA inválido." }
+            val length = der[offset++].toInt() and 0xff
+            require(length in 1..33 && offset + length <= der.size) { "Longitud ECDSA inválida." }
+            var value = der.copyOfRange(offset, offset + length)
+            offset += length
+            while (value.size > 32 && value[0] == 0.toByte()) value = value.copyOfRange(1, value.size)
+            require(value.size <= 32) { "Componente ECDSA demasiado grande." }
+            return ByteArray(32).also { value.copyInto(it, 32 - value.size) }
+        }
+
+        val r = readInteger()
+        val s = readInteger()
+        require(offset == der.size) { "La firma ECDSA contiene datos adicionales." }
+        return r + s
+    }
+
+    private fun signMessage(privateKey: PrivateKey, message: String): String {
+        val signer = Signature.getInstance("SHA256withECDSA")
+        signer.initSign(privateKey)
+        signer.update(message.toByteArray(StandardCharsets.UTF_8))
+        return base64Url(derEcdsaToP1363(signer.sign()))
+    }
+
+    /** Pairs this Android installation with Brain using the existing one-use P-256 challenge. */
+    fun pairAndVerify(): String {
+        val key = getOrCreateDeviceKey()
+        val challengeRequest = JSONObject()
+            .put("publicKeySpki", key.publicKeySpki)
+            .put("targetPath", "/skills/installed")
+            .put("payload", JSONObject())
+
+        val challenge = post("/identity/challenge", challengeRequest)
+        val challengeId = challenge.optString("challengeId")
+        val message = challenge.optString("message")
+        if (challengeId.isBlank() || message.isBlank()) {
+            throw IllegalStateException("El desafío de Katya Brain está incompleto.")
+        }
+
+        val proof = JSONObject()
+            .put("challengeId", challengeId)
+            .put("publicKeySpki", key.publicKeySpki)
+            .put("signature", signMessage(key.privateKey, message))
+
+        // The server verifies the one-use proof and records the device identity.
+        val verified = post("/skills/installed", JSONObject().put("deviceProof", proof))
+        val count = verified.optJSONArray("skills")?.length() ?: 0
+        return "Teléfono vinculado y verificado. Skills disponibles: $count."
+    }
+}
