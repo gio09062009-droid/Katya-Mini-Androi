@@ -48,8 +48,12 @@ class MainActivity : ComponentActivity() {
     companion object {
         @Volatile var isVisible: Boolean = false
             private set
+        const val EXTRA_FLOATING_ACTION = "com.gio.katyamini.extra.FLOATING_ACTION"
+        const val ACTION_OPEN_CHAT = "open_chat"
+        const val ACTION_START_VOICE = "start_voice"
     }
     private var katyaWebView: WebView? = null
+    private var pendingFloatingAction: String? = null
     private val speechRecognitionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -85,6 +89,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingFloatingAction = intent?.getStringExtra(EXTRA_FLOATING_ACTION)
         ContextCompat.registerReceiver(
             this,
             notificationReceiver,
@@ -331,6 +336,11 @@ class MainActivity : ComponentActivity() {
                         settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                         addJavascriptInterface(KatyaJavascriptBridge(), "KatyaNative")
                         webViewClient = object : WebViewClient() {
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                super.onPageFinished(view, url)
+                                handlePendingFloatingAction()
+                            }
+
                             override fun shouldInterceptRequest(
                                 view: WebView,
                                 request: WebResourceRequest
@@ -357,6 +367,25 @@ class MainActivity : ComponentActivity() {
                 },
                 update = { onWebViewCreated(it) }
             )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingFloatingAction = intent.getStringExtra(EXTRA_FLOATING_ACTION)
+        handlePendingFloatingAction()
+    }
+
+    private fun handlePendingFloatingAction() {
+        val action = pendingFloatingAction ?: return
+        val web = katyaWebView ?: return
+        pendingFloatingAction = null
+        when (action) {
+            ACTION_OPEN_CHAT -> web.post {
+                web.evaluateJavascript("window.dispatchEvent(new CustomEvent('katya:open-chat'));", null)
+            }
+            ACTION_START_VOICE -> web.post { startVoiceInput() }
         }
     }
 
