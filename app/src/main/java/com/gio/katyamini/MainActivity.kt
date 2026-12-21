@@ -8,6 +8,8 @@ import android.content.IntentFilter
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.content.pm.PackageManager
+import android.speech.RecognizerIntent
 import android.provider.Settings
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -17,6 +19,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +50,21 @@ class MainActivity : ComponentActivity() {
             private set
     }
     private var katyaWebView: WebView? = null
+    private val speechRecognitionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val spoken = if (result.resultCode == RESULT_OK) {
+            result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        } else null
+        if (!spoken.isNullOrBlank()) dispatchVoiceEvent("katya:voice-result", spoken)
+        else dispatchVoiceEvent("katya:voice-error", "No se reconoció ninguna frase.")
+    }
+    private val microphonePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) launchSpeechRecognition()
+        else dispatchVoiceEvent("katya:voice-error", "El permiso del micrófono no fue concedido.")
+    }
     private var textToSpeech: TextToSpeech? = null
     @Volatile private var ttsReady = false
     @Volatile private var voiceEnabled = true
@@ -103,6 +121,45 @@ class MainActivity : ComponentActivity() {
                     pairingStatus = pairingStatus.value
                 )
             }
+        }
+    }
+
+    private fun dispatchVoiceEvent(eventName: String, value: String) {
+        val safeValue = JSONObject.quote(value.take(500))
+        runOnUiThread {
+            katyaWebView?.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('$eventName',{detail:{text:$safeValue}}));",
+                null
+            )
+        }
+    }
+
+    private fun launchSpeechRecognition() {
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
+            dispatchVoiceEvent("katya:voice-error", "El reconocimiento de voz no está disponible en este teléfono.")
+            return
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-PY")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "es-PY")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Hablale a Katya")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+        }
+        try {
+            speechRecognitionLauncher.launch(intent)
+        } catch (_: Exception) {
+            dispatchVoiceEvent("katya:voice-error", "No se pudo abrir el reconocimiento de voz.")
+        }
+    }
+
+    private fun startVoiceInput() {
+        if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            launchSpeechRecognition()
+        } else {
+            microphonePermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
         }
     }
 
@@ -172,6 +229,11 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }, "katya-brain-chat").start()
+        }
+
+        @JavascriptInterface
+        fun startVoiceInput() {
+            runOnUiThread { this@MainActivity.startVoiceInput() }
         }
 
         @JavascriptInterface
