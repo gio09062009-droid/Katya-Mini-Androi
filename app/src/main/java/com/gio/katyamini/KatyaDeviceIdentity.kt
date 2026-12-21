@@ -51,7 +51,7 @@ object KatyaDeviceIdentity {
         return DeviceKey(privateKey, base64Url(publicKey.encoded))
     }
 
-    private fun post(path: String, body: JSONObject): JSONObject {
+    private fun post(path: String, body: JSONObject, requireOk: Boolean = true): JSONObject {
         val connection = (URL(BRAIN_URL + path).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 10_000
@@ -71,7 +71,7 @@ object KatyaDeviceIdentity {
             val response = try { JSONObject(raw) } catch (_: Exception) {
                 throw IllegalStateException("Katya Brain devolvió una respuesta que no es JSON (HTTP $status).")
             }
-            if (status !in 200..299 || !response.optBoolean("ok")) {
+            if (status !in 200..299 || (requireOk && !response.optBoolean("ok")) || response.has("error")) {
                 throw IllegalStateException(
                     response.optString("error").ifBlank { "La conexión segura falló (HTTP $status)." }
                 )
@@ -114,9 +114,7 @@ object KatyaDeviceIdentity {
         return base64Url(derEcdsaToP1363(signer.sign()))
     }
 
-    /** Pairs this Android installation with Brain using the existing one-use P-256 challenge. */
-    fun pairAndVerify(): String {
-        val key = getOrCreateDeviceKey()
+    private fun createDeviceProof(key: DeviceKey): JSONObject {
         val challengeRequest = JSONObject()
             .put("publicKeySpki", key.publicKeySpki)
             .put("targetPath", "/skills/installed")
@@ -129,14 +127,40 @@ object KatyaDeviceIdentity {
             throw IllegalStateException("El desafío de Katya Brain está incompleto.")
         }
 
-        val proof = JSONObject()
+        return JSONObject()
             .put("challengeId", challengeId)
             .put("publicKeySpki", key.publicKeySpki)
             .put("signature", signMessage(key.privateKey, message))
+    }
 
-        // The server verifies the one-use proof and records the device identity.
+    /** Pairs this Android installation with Brain using the existing one-use P-256 challenge. */
+    fun pairAndVerify(): String {
+        val key = getOrCreateDeviceKey()
+        val proof = createDeviceProof(key)
         val verified = post("/skills/installed", JSONObject().put("deviceProof", proof))
         val count = verified.optJSONArray("skills")?.length() ?: 0
         return "Teléfono vinculado y verificado. Skills disponibles: $count."
+    }
+
+    /** Sends one user turn to the mobile-only endpoint; every turn uses a fresh signed challenge. */
+    fun chat(userText: String): String {
+        val text = userText.trim().take(4000)
+        require(text.isNotEmpty()) { "Escribí un mensaje antes de enviar." }
+        val key = getOrCreateDeviceKey()
+        val proof = createDeviceProof(key)
+        val messages = org.json.JSONArray().put(
+            JSONObject().put("role", "user").put("content", text)
+        )
+        val request = JSONObject()
+            .put("provider", "auto")
+            .put("task", "chat")
+            .put("messages", messages)
+            .put("deviceProof", proof)
+        val response = post("/mobile/chat", request, requireOk = false)
+        val reply = response.optString("reply").trim()
+        if (reply.isEmpty()) {
+            throw IllegalStateException("Katya Brain respondió sin texto.")
+        }
+        return reply.take(8000)
     }
 }
