@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
@@ -64,6 +65,7 @@ class FloatingKatyaService : Service() {
     private var previousY = 0f
     private var previousTime = 0L
     private var moved = false
+    private var keyboardVisible = false
     private var velocityX = 0f
     private var velocityY = 0f
 
@@ -236,6 +238,25 @@ class FloatingKatyaService : Service() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
+
+        // Detecta el teclado del sistema sin capturar ni leer lo que el usuario escribe.
+        root.viewTreeObserver.addOnGlobalLayoutListener {
+            if (!root.isAttachedToWindow) return@addOnGlobalLayoutListener
+            val visibleFrame = Rect()
+            root.getWindowVisibleDisplayFrame(visibleFrame)
+            val densityNow = resources.displayMetrics.density.coerceAtLeast(1f)
+            val hiddenHeight = root.rootView.height - visibleFrame.height()
+            val isKeyboardOpen = hiddenHeight > (180f * densityNow)
+            if (isKeyboardOpen != keyboardVisible) {
+                keyboardVisible = isKeyboardOpen
+                dispatchToCharacter(
+                    "katya:keyboard",
+                    JSONObject()
+                        .put("open", isKeyboardOpen)
+                        .put("height", if (isKeyboardOpen) (hiddenHeight / densityNow).toDouble() else 0)
+                )
+            }
+        }
 
         val visual = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
