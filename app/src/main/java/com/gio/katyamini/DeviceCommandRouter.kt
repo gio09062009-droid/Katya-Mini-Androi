@@ -181,7 +181,7 @@ object DeviceCommandRouter {
     private fun normalize(value: String): String =
         Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD)
             .replace(Regex("\\p{Mn}+"), "")
-            .replace(Regex("\s+"), " ")
+            .replace(Regex("\\s+"), " ")
             .trim()
 
     private fun adjustBrightness(context: Context, requestedPercent: String?, raise: Boolean, lower: Boolean): String {
