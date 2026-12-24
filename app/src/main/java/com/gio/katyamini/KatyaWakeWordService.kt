@@ -29,6 +29,7 @@ class KatyaWakeWordService : Service() {
     companion object {
         const val ACTION_STOP = "com.gio.katyamini.action.STOP_WAKE_WORD"
         const val ACTION_WAKE_DETECTED = "com.gio.katyamini.action.WAKE_WORD_DETECTED"
+        const val ACTION_WAKE_STOPPED = "com.gio.katyamini.action.WAKE_WORD_STOPPED"
         const val EXTRA_MODEL_PATH = "com.gio.katyamini.extra.WAKE_MODEL_PATH"
         private const val CHANNEL_ID = "katya_wake_word"
         private const val NOTIFICATION_ID = 7402
@@ -147,6 +148,7 @@ class KatyaWakeWordService : Service() {
             model = null
             getSharedPreferences("katya_wake_word", MODE_PRIVATE)
                 .edit().putBoolean("enabled", false).apply()
+            sendBroadcast(Intent(ACTION_WAKE_STOPPED).setPackage(packageName))
             stopSelf()
         }
     }
