@@ -46,7 +46,7 @@ object DeviceCommandRouter {
         val raw = rawText.trim()
         if (raw.isEmpty()) return null
         val siteMatch = Regex(
-            """^(?:abr[ií]|abrir|entra a|navega a|anda a)\\s+((?:https?://)?[^\\s/]+(?:/[^\\s]*)?)$""",
+            """^(?:abr[ií]|abrir|entra a|navega a|anda a)\s+((?:https?://)?[^\s/]+(?:/[^\s]*)?)$""",
             RegexOption.IGNORE_CASE
         ).matchEntire(raw)
         if (siteMatch != null) {
@@ -179,7 +179,7 @@ object DeviceCommandRouter {
     private fun normalize(value: String): String =
         Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD)
             .replace(Regex("\\p{Mn}+"), "")
-            .replace(Regex("\\s+"), " ")
+            .replace(Regex("\s+"), " ")
             .trim()
 
     private fun adjustBrightness(context: Context, requestedPercent: String?, raise: Boolean, lower: Boolean): String {
