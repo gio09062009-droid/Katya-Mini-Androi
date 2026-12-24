@@ -1,0 +1,45 @@
+# Oye Katya — implementación técnica
+
+## Estado inicial auditado (2026-12-24)
+
+- Rama base: `katya-mini-0.16-fixes`.
+- Rama de trabajo: `katya-mini-wake-word`.
+- `RECORD_AUDIO` ya está declarado.
+- `FloatingKatyaService` mantiene la mascota flotante y usa reconocimiento de voz bajo demanda; no implementa detección continua de palabra clave.
+- `KatyaVoiceCaptureActivity` abre la interfaz de reconocimiento del sistema; no sirve como detector permanente.
+- No hay un servicio foreground dedicado de tipo `microphone`, ni control persistente de escucha activada/desactivada.
+
+## Requisitos funcionales
+
+1. El usuario activa y desactiva explícitamente «Oye Katya».
+2. Desactivado significa que el detector se detiene y libera el micrófono.
+3. Activado significa detección local, sin enviar audio continuo a un servidor.
+4. El detector debe funcionar con la app fuera de pantalla y pantalla bloqueada cuando Android/OEM lo permitan.
+5. Un servicio foreground de micrófono debe mostrar una notificación persistente y respetar permisos y restricciones de Android 14/15.
+6. Al detectar la frase, iniciar una sesión de voz visible/indicada y no dejar el micrófono abierto por accidente.
+7. Guardar el estado elegido por el usuario y restaurarlo solo cuando las reglas de Android permitan iniciar el servicio.
+
+## Evaluación de motores
+
+- **openWakeWord Android**: existe un port Kotlin con inferencia ONNX local y modelos preentrenados para «Hey Jarvis», «Alexa» y «Hey Mycroft». Admite modelos personalizados, pero hay que entrenarlos y comprobar licencia/modelo; los modelos incluidos no reconocen «Oye Katya» directamente.
+- **sherpa-onnx KWS**: documenta keyword spotting de vocabulario abierto, donde se puede configurar una frase sin entrenar un clasificador específico. Tiene aplicación Android de ejemplo. Falta validar un modelo acústico/tokenizador adecuado para español y su coste de memoria/CPU en el Galaxy A05.
+- **Porcupine**: Android y palabras personalizadas, pero requiere AccessKey y un modelo de idioma apropiado. No se selecciona por ahora para evitar atar el proyecto a una credencial/condiciones externas.
+
+## Decisión provisional
+
+No implementar un bucle de micrófono falso ni usar Android SpeechRecognizer como escucha permanente. Primero validar un motor realmente local que pueda reconocer «Oye Katya» en español, con modelo/licencia compatibles y consumo razonable. Después integrar el motor en un servicio foreground de micrófono con interruptor persistente.
+
+## Pruebas de aceptación en Galaxy A05 / Android 15
+
+- Activar escucha desde la app y ver el indicador/notificación de micrófono.
+- Decir «Oye Katya» varias veces, a distintas distancias y con ruido moderado.
+- Comprobar falsos positivos con frases parecidas.
+- Bloquear pantalla y esperar; verificar detección sin abrir la app.
+- Quitar la app de recientes; verificar el comportamiento real del servicio.
+- Desactivar escucha y comprobar que el servicio se detiene y el micrófono deja de estar ocupado.
+- Revisar consumo de batería/temperatura durante una prueba prolongada.
+- Repetir tras reinicio; no reactivar silenciosamente si el sistema no permite el inicio legítimo del servicio.
+
+## Límites conocidos
+
+No se puede garantizar que Samsung/Android mantenga el micrófono activo indefinidamente en segundo plano. La app debe mostrar claramente cuándo escucha y ofrecer un apagado inmediato. No se capturará ni transmitirá audio de llamadas telefónicas.
