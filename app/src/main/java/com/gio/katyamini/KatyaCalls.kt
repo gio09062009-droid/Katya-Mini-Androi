@@ -10,14 +10,11 @@ import android.util.Log
 
 /** Control manual de llamadas. No accede, graba ni transmite audio de llamadas. */
 object KatyaCalls {
-    private var confirmingUntil = 0L
-
     private fun permitted(context: Context): Boolean = KatyaPermissionActivity.ensure(
         context, Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS
     )
 
     fun tryHandle(context: Context, text: String): String? {
-        val now = System.currentTimeMillis()
         when (text) {
             "activar contestado automatico" ->
                 return "El contestado automático todavía no está habilitado: no pude verificar de forma segura la detección de llamadas en espera en este teléfono. Por ahora puedo contestar cuando me lo pidas."
