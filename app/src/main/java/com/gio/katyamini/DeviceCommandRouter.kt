@@ -60,6 +60,8 @@ object DeviceCommandRouter {
         }
         val text = raw.lowercase()
         val normalizedCommand = normalize(text)
+        KatyaCalls.tryHandle(context, normalizedCommand)?.let { return it }
+        KatyaDialer.tryHandle(context, normalizedCommand)?.let { return it }
         if (normalizedCommand in setOf(
                 "que ves", "que ves en pantalla", "lee la pantalla",
                 "lee mi pantalla", "que hay en pantalla", "describe la pantalla"
