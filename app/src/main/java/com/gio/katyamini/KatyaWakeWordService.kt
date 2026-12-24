@@ -12,7 +12,6 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
-import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import org.json.JSONObject
@@ -42,6 +41,7 @@ class KatyaWakeWordService : Service() {
     @Volatile private var recognizer: Recognizer? = null
     @Volatile private var model: Model? = null
     private var worker: Thread? = null
+    @Volatile private var wakeDetected = false
 
     override fun onCreate() {
         super.onCreate()
@@ -148,6 +148,9 @@ class KatyaWakeWordService : Service() {
             model = null
             getSharedPreferences("katya_wake_word", MODE_PRIVATE)
                 .edit().putBoolean("enabled", false).apply()
+            if (wakeDetected) {
+                sendBroadcast(Intent(ACTION_WAKE_DETECTED).setPackage(packageName))
+            }
             sendBroadcast(Intent(ACTION_WAKE_STOPPED).setPackage(packageName))
             stopSelf()
         }
@@ -164,16 +167,16 @@ class KatyaWakeWordService : Service() {
     }
 
     private fun onWakePhraseDetected() {
+        wakeDetected = true
         updateNotification(
             "¡Katya te escuchó!",
-            "Tocá la notificación para hablar con ella."
+            "Tocá la notificación para hablar con ella.",
+            ongoing = false
         )
-        sendBroadcast(Intent(ACTION_WAKE_DETECTED).setPackage(packageName))
-        SystemClock.sleep(350)
         listening = false
     }
 
-    private fun buildNotification(title: String, message: String): Notification {
+    private fun buildNotification(title: String, message: String, ongoing: Boolean = true): Notification {
         val openIntent = Intent(this, MainActivity::class.java).apply {
             putExtra(MainActivity.EXTRA_FLOATING_ACTION, MainActivity.ACTION_START_VOICE)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -188,20 +191,20 @@ class KatyaWakeWordService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle(title)
             .setContentText(message)
             .setContentIntent(openPending)
-            .setOngoing(true)
+            .setOngoing(ongoing)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .addAction(0, "Desactivar escucha", stopPending)
             .build()
     }
 
-    private fun updateNotification(title: String, message: String) {
+    private fun updateNotification(title: String, message: String, ongoing: Boolean = true) {
         val manager = getSystemService(NotificationManager::class.java)
-        manager.notify(NOTIFICATION_ID, buildNotification(title, message))
+        manager.notify(NOTIFICATION_ID, buildNotification(title, message, ongoing))
     }
 
     private fun createNotificationChannel() {
@@ -225,7 +228,8 @@ class KatyaWakeWordService : Service() {
         stopListening()
         getSharedPreferences("katya_wake_word", MODE_PRIVATE)
             .edit().putBoolean("enabled", false).apply()
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        if (wakeDetected) stopForeground(STOP_FOREGROUND_DETACH)
+        else stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
 
