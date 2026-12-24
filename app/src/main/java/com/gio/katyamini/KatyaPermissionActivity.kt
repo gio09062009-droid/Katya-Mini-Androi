@@ -27,6 +27,7 @@ class KatyaPermissionActivity : Activity() {
         }
 
         private const val EXTRA_PERMISSIONS = "permissions"
+        private const val REQUEST_CODE = 160
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,7 +50,4 @@ class KatyaPermissionActivity : Activity() {
         if (requestCode == REQUEST_CODE) finish()
     }
 
-    private companion object {
-        const val REQUEST_CODE = 160
-    }
 }
