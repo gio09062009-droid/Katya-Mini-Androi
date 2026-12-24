@@ -18,7 +18,7 @@ object DeviceCommandRouter {
     private val setBrightness = Regex("""^(?:pon[eé]|pon|ajust[aá]|establec[eé])[ ]+(?:el[ ]+)?brillo[ ]+(?:a(?:l)?[ ]*)?([0-9]{1,3})[ ]*%?$""", RegexOption.IGNORE_CASE)
     private val raiseBrightness = Regex("""^(?:sub[ií]|sube|aument[aá])[ ]+(?:el[ ]+)?brillo$""", RegexOption.IGNORE_CASE)
     private val lowerBrightness = Regex("""^(?:baj[aá]|baja|disminu[ií])[ ]+(?:el[ ]+)?brillo$""", RegexOption.IGNORE_CASE)
-    private val openApp = Regex("""^(?:abr[ií]|abrime|abrir|inici[aá]|iniciame)[ ]+(?:la[ ]+)?(?:app[ ]+de[ ]+|aplicaci[oó]n[ ]+de[ ]+)?(.+)$""", RegexOption.IGNORE_CASE)
+    private val openApp = Regex("""^(?:abr[eéi]|abrime|abrir|inici[aá]|iniciame)[ ]+(?:la[ ]+)?(?:app[ ]+de[ ]+|aplicaci[oó]n[ ]+de[ ]+)?(.+)$""", RegexOption.IGNORE_CASE)
     private val webSearch = Regex("""^(?:busc[aá](?:[ ]+en[ ]+internet)?|google[aá]|buscame)[ ]+(.+)$""", RegexOption.IGNORE_CASE)
 
     private val appPackages = mapOf(
@@ -42,10 +42,26 @@ object DeviceCommandRouter {
 
     /** Only explicit, non-destructive local commands are handled here. */
     fun tryHandle(context: Context, rawText: String): String? {
-        val text = rawText.trim().lowercase()
-        if (text.isEmpty()) return null
-
+        // Preserve URL case: paths and query parameters can be case-sensitive.
+        val raw = rawText.trim()
+        if (raw.isEmpty()) return null
+        val siteMatch = Regex(
+            """^(?:abr[eéi]|abrir|entra a|navega a|anda a)\s+((?:https?://)?(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?::[0-9]{1,5})?(?:[/?#][^\s]*)?)$""",
+            RegexOption.IGNORE_CASE
+        ).matchEntire(raw)
+        if (siteMatch != null) {
+            val supplied = siteMatch.groupValues[1]
+            val candidate = if (supplied.startsWith("http://", true) || supplied.startsWith("https://", true)) supplied else "https://$supplied"
+            val uri = runCatching { Uri.parse(candidate) }.getOrNull()
+            if (uri != null && uri.scheme in setOf("http", "https") && !uri.host.isNullOrBlank()) {
+                return launchIntent(context, Intent(Intent.ACTION_VIEW, uri), "Abrí $candidate")
+            }
+            return "La dirección web no parece válida."
+        }
+        val text = raw.lowercase()
         val normalizedCommand = normalize(text)
+        KatyaCalls.tryHandle(context, normalizedCommand)?.let { return it }
+        KatyaDialer.tryHandle(context, normalizedCommand)?.let { return it }
         if (normalizedCommand in setOf(
                 "que ves", "que ves en pantalla", "lee la pantalla",
                 "lee mi pantalla", "que hay en pantalla", "describe la pantalla"
@@ -129,8 +145,19 @@ object DeviceCommandRouter {
         return when (name) {
             "telefono", "llamadas" -> launchIntent(context, Intent(Intent.ACTION_DIAL), "Abrí el marcador. No inicié ninguna llamada.")
             "mensajes", "sms" -> launchIntent(context, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING), "Abrí la aplicación de mensajes.")
-            else -> "Todavía no tengo configurada la apertura directa de «" + name + "». Puedo abrir WhatsApp, YouTube, Chrome, Google, Instagram, TikTok, Maps, Gmail, Play Store, Spotify, Fotos y Archivos."
+            else -> openInstalled(context, name)
+                ?: "Todavía no tengo configurada la apertura directa de «" + name + "». Puedo abrir WhatsApp, YouTube, Chrome, Google, Instagram, TikTok, Maps, Gmail, Play Store, Spotify, Fotos y Archivos."
         }
+    }
+
+    /** Opens an installed launcher app only when its visible label matches exactly. */
+    private fun openInstalled(context: Context, name: String): String? {
+        val pm = context.packageManager
+        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val match = pm.queryIntentActivities(query, 0)
+            .firstOrNull { normalize(it.loadLabel(pm).toString()) == name } ?: return null
+        val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName) ?: return null
+        return launchIntent(context, launch, "Abrí " + match.loadLabel(pm) + ".")
     }
 
     private fun launchIntent(context: Context, intent: Intent, success: String): String {
