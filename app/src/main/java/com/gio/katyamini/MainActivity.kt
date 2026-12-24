@@ -385,9 +385,8 @@ class MainActivity : ComponentActivity() {
                     Text("Detener")
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
             ) {
                 Button(onClick = onToggleWakeWord) {
                     Text(if (wakeWordEnabled) "Desactivar Oye Katya" else "Activar Oye Katya")
@@ -395,7 +394,7 @@ class MainActivity : ComponentActivity() {
                 Text(
                     text = wakeWordStatus,
                     color = androidx.compose.ui.graphics.Color(0xFFBDA7F5),
-                    modifier = Modifier.padding(top = 8.dp)
+                    modifier = Modifier.padding(top = 4.dp)
                 )
             }
             Row(
