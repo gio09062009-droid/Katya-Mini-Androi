@@ -46,7 +46,7 @@ object DeviceCommandRouter {
         val raw = rawText.trim()
         if (raw.isEmpty()) return null
         val siteMatch = Regex(
-            """^(?:abr[ií]|abrir|entra a|navega a|anda a)\s+((?:https?://)?[^\s/]+(?:/[^\s]*)?)$""",
+            """^(?:abr[ií]|abrir|entra a|navega a|anda a)\s+((?:https?://)?[^\s/?#]+(?:[/?#][^\s]*)?)$""",
             RegexOption.IGNORE_CASE
         ).matchEntire(raw)
         if (siteMatch != null) {
