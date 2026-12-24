@@ -18,7 +18,7 @@ object DeviceCommandRouter {
     private val setBrightness = Regex("""^(?:pon[eé]|pon|ajust[aá]|establec[eé])[ ]+(?:el[ ]+)?brillo[ ]+(?:a(?:l)?[ ]*)?([0-9]{1,3})[ ]*%?$""", RegexOption.IGNORE_CASE)
     private val raiseBrightness = Regex("""^(?:sub[ií]|sube|aument[aá])[ ]+(?:el[ ]+)?brillo$""", RegexOption.IGNORE_CASE)
     private val lowerBrightness = Regex("""^(?:baj[aá]|baja|disminu[ií])[ ]+(?:el[ ]+)?brillo$""", RegexOption.IGNORE_CASE)
-    private val openApp = Regex("""^(?:abr[ií]|abrime|abrir|inici[aá]|iniciame)[ ]+(?:la[ ]+)?(?:app[ ]+de[ ]+|aplicaci[oó]n[ ]+de[ ]+)?(.+)$""", RegexOption.IGNORE_CASE)
+    private val openApp = Regex("""^(?:abr[eéi]|abrime|abrir|inici[aá]|iniciame)[ ]+(?:la[ ]+)?(?:app[ ]+de[ ]+|aplicaci[oó]n[ ]+de[ ]+)?(.+)$""", RegexOption.IGNORE_CASE)
     private val webSearch = Regex("""^(?:busc[aá](?:[ ]+en[ ]+internet)?|google[aá]|buscame)[ ]+(.+)$""", RegexOption.IGNORE_CASE)
 
     private val appPackages = mapOf(
@@ -46,7 +46,7 @@ object DeviceCommandRouter {
         val raw = rawText.trim()
         if (raw.isEmpty()) return null
         val siteMatch = Regex(
-            """^(?:abr[ií]|abrir|entra a|navega a|anda a)\s+((?:https?://)?[^\s/?#]+(?:[/?#][^\s]*)?)$""",
+            """^(?:abr[eéi]|abrir|entra a|navega a|anda a)\s+((?:https?://)?(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?::[0-9]{1,5})?(?:[/?#][^\s]*)?)$""",
             RegexOption.IGNORE_CASE
         ).matchEntire(raw)
         if (siteMatch != null) {
