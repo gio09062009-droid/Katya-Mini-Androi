@@ -98,6 +98,7 @@ object WakeWordModelInstaller {
 
     private fun extractSafely(archive: File, destination: File) {
         val root = destination.canonicalFile
+        var extractedBytes = 0L
         ZipInputStream(BufferedInputStream(FileInputStream(archive))).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
