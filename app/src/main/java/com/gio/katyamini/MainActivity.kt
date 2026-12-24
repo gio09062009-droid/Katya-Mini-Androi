@@ -45,6 +45,9 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private val pairingStatus = mutableStateOf("Dispositivo todavía no vinculado")
+    private val wakeWordEnabled = mutableStateOf(false)
+    private val wakeWordStatus = mutableStateOf("Escucha desactivada")
+    private var wakeWordReceiverRegistered = false
     companion object {
         @Volatile var isVisible: Boolean = false
             private set
@@ -69,6 +72,28 @@ class MainActivity : ComponentActivity() {
     ) { granted ->
         if (granted) launchSpeechRecognition()
         else dispatchVoiceEvent("katya:voice-error", "El permiso del micrófono no fue concedido.")
+    }
+    private val wakeWordPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) prepareAndStartWakeWord()
+        else wakeWordStatus.value = "Necesitás conceder el permiso del micrófono."
+    }
+    private val wakeWordReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                KatyaWakeWordService.ACTION_WAKE_DETECTED -> {
+                    wakeWordStatus.value = "¡Katya te escuchó!"
+                    if (isVisible) startVoiceInput()
+                }
+                KatyaWakeWordService.ACTION_WAKE_STOPPED -> {
+                    wakeWordEnabled.value = false
+                    if (wakeWordStatus.value != "¡Katya te escuchó!") {
+                        wakeWordStatus.value = "Escucha desactivada"
+                    }
+                }
+            }
+        }
     }
     private var textToSpeech: TextToSpeech? = null
     @Volatile private var ttsReady = false
@@ -98,6 +123,16 @@ class MainActivity : ComponentActivity() {
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         notificationReceiverRegistered = true
+        ContextCompat.registerReceiver(
+            this,
+            wakeWordReceiver,
+            IntentFilter().apply {
+                addAction(KatyaWakeWordService.ACTION_WAKE_DETECTED)
+                addAction(KatyaWakeWordService.ACTION_WAKE_STOPPED)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        wakeWordReceiverRegistered = true
         textToSpeech = TextToSpeech(this) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 val engine = textToSpeech
@@ -125,7 +160,10 @@ class MainActivity : ComponentActivity() {
                     onOpenNotificationSettings = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
                     onPairDevice = { pairDevice() },
                     onOpenAccessibilitySettings = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                    pairingStatus = pairingStatus.value
+                    pairingStatus = pairingStatus.value,
+                    wakeWordEnabled = wakeWordEnabled.value,
+                    wakeWordStatus = wakeWordStatus.value,
+                    onToggleWakeWord = { toggleWakeWord() }
                 )
             }
         }
@@ -181,6 +219,56 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread { pairingStatus.value = "No se pudo vincular: $message" }
             }
         }, "katya-brain-pairing").start()
+    }
+
+    private fun toggleWakeWord() {
+        if (wakeWordEnabled.value) {
+            stopWakeWord()
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            prepareAndStartWakeWord()
+        } else {
+            wakeWordPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun prepareAndStartWakeWord() {
+        wakeWordStatus.value = "Preparando el modelo de voz en español…"
+        Thread({
+            try {
+                val modelDirectory = WakeWordModelInstaller.ensureInstalled(this)
+                runOnUiThread {
+                    try {
+                        val serviceIntent = Intent(this, KatyaWakeWordService::class.java).apply {
+                            putExtra(KatyaWakeWordService.EXTRA_MODEL_PATH, modelDirectory.absolutePath)
+                        }
+                        ContextCompat.startForegroundService(this, serviceIntent)
+                        wakeWordEnabled.value = true
+                        wakeWordStatus.value = "Escucha activada. Decí «Oye Katya»."
+                    } catch (error: Exception) {
+                        wakeWordEnabled.value = false
+                        wakeWordStatus.value = error.message?.take(120) ?: "No se pudo iniciar la escucha."
+                    }
+                }
+            } catch (error: Exception) {
+                val message = error.message?.take(140) ?: "No se pudo preparar el modelo."
+                runOnUiThread {
+                    wakeWordEnabled.value = false
+                    wakeWordStatus.value = message
+                }
+            }
+        }, "katya-vosk-model-setup").start()
+    }
+
+    private fun stopWakeWord() {
+        stopService(Intent(this, KatyaWakeWordService::class.java))
+        getSharedPreferences("katya_wake_word", MODE_PRIVATE)
+            .edit().putBoolean("enabled", false).apply()
+        wakeWordEnabled.value = false
+        wakeWordStatus.value = "Escucha desactivada"
     }
 
     private fun startFloatingKatya() {
@@ -274,7 +362,10 @@ class MainActivity : ComponentActivity() {
         onOpenNotificationSettings: () -> Unit,
         onPairDevice: () -> Unit,
         onOpenAccessibilitySettings: () -> Unit,
-        pairingStatus: String
+        pairingStatus: String,
+        wakeWordEnabled: Boolean,
+        wakeWordStatus: String,
+        onToggleWakeWord: () -> Unit
     ) {
         Column(
             modifier = Modifier
@@ -293,6 +384,19 @@ class MainActivity : ComponentActivity() {
                 Button(onClick = onStopFloating) {
                     Text("Detener")
                 }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(onClick = onToggleWakeWord) {
+                    Text(if (wakeWordEnabled) "Desactivar Oye Katya" else "Activar Oye Katya")
+                }
+                Text(
+                    text = wakeWordStatus,
+                    color = androidx.compose.ui.graphics.Color(0xFFBDA7F5),
+                    modifier = Modifier.padding(top = 8.dp)
+                )
             }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -399,6 +503,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         isVisible = true
+        val wakeActive = getSharedPreferences("katya_wake_word", MODE_PRIVATE)
+            .getBoolean("enabled", false)
+        wakeWordEnabled.value = wakeActive
+        if (wakeActive) wakeWordStatus.value = "Escucha activada. Decí «Oye Katya»."
         if (waitingForOverlayPermission) {
             waitingForOverlayPermission = false
             if (Settings.canDrawOverlays(this)) {
@@ -416,6 +524,10 @@ class MainActivity : ComponentActivity() {
         if (notificationReceiverRegistered) {
             try { unregisterReceiver(notificationReceiver) } catch (_: Exception) {}
             notificationReceiverRegistered = false
+        }
+        if (wakeWordReceiverRegistered) {
+            try { unregisterReceiver(wakeWordReceiver) } catch (_: Exception) {}
+            wakeWordReceiverRegistered = false
         }
         katyaWebView?.apply {
             removeJavascriptInterface("KatyaNative")
