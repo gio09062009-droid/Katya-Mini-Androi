@@ -33,7 +33,6 @@ class KatyaWakeWordService : Service() {
         private const val CHANNEL_ID = "katya_wake_word"
         private const val NOTIFICATION_ID = 7402
         private const val SAMPLE_RATE = 16_000
-        private const val GRAMMAR = """["oye katia","oye katya","oye cata","[unk]"]"""
     }
 
     @Volatile private var listening = false
@@ -97,7 +96,8 @@ class KatyaWakeWordService : Service() {
         try {
             localModel = Model(modelPath)
             model = localModel
-            localRecognizer = Recognizer(localModel, SAMPLE_RATE.toFloat(), GRAMMAR)
+            // Use the model default graph: not every Vosk small model supports runtime grammar graphs.
+            localRecognizer = Recognizer(localModel, SAMPLE_RATE.toFloat())
             recognizer = localRecognizer
 
             val minBuffer = AudioRecord.getMinBufferSize(
