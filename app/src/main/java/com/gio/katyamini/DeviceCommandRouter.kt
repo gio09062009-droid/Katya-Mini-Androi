@@ -42,9 +42,23 @@ object DeviceCommandRouter {
 
     /** Only explicit, non-destructive local commands are handled here. */
     fun tryHandle(context: Context, rawText: String): String? {
-        val text = rawText.trim().lowercase()
-        if (text.isEmpty()) return null
-
+        // Preserve URL case: paths and query parameters can be case-sensitive.
+        val raw = rawText.trim()
+        if (raw.isEmpty()) return null
+        val siteMatch = Regex(
+            """^(?:abr[ií]|abrir|entra a|navega a|anda a)\\s+((?:https?://)?[^\\s/]+(?:/[^\\s]*)?)$""",
+            RegexOption.IGNORE_CASE
+        ).matchEntire(raw)
+        if (siteMatch != null) {
+            val supplied = siteMatch.groupValues[1]
+            val candidate = if (supplied.startsWith("http://", true) || supplied.startsWith("https://", true)) supplied else "https://$supplied"
+            val uri = runCatching { Uri.parse(candidate) }.getOrNull()
+            if (uri != null && uri.scheme in setOf("http", "https") && !uri.host.isNullOrBlank()) {
+                return launchIntent(context, Intent(Intent.ACTION_VIEW, uri), "Abrí $candidate")
+            }
+            return "La dirección web no parece válida."
+        }
+        val text = raw.lowercase()
         val normalizedCommand = normalize(text)
         if (normalizedCommand in setOf(
                 "que ves", "que ves en pantalla", "lee la pantalla",
@@ -129,8 +143,19 @@ object DeviceCommandRouter {
         return when (name) {
             "telefono", "llamadas" -> launchIntent(context, Intent(Intent.ACTION_DIAL), "Abrí el marcador. No inicié ninguna llamada.")
             "mensajes", "sms" -> launchIntent(context, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING), "Abrí la aplicación de mensajes.")
-            else -> "Todavía no tengo configurada la apertura directa de «" + name + "». Puedo abrir WhatsApp, YouTube, Chrome, Google, Instagram, TikTok, Maps, Gmail, Play Store, Spotify, Fotos y Archivos."
+            else -> openInstalled(context, name)
+                ?: "Todavía no tengo configurada la apertura directa de «" + name + "». Puedo abrir WhatsApp, YouTube, Chrome, Google, Instagram, TikTok, Maps, Gmail, Play Store, Spotify, Fotos y Archivos."
         }
+    }
+
+    /** Opens an installed launcher app only when its visible label matches exactly. */
+    private fun openInstalled(context: Context, name: String): String? {
+        val pm = context.packageManager
+        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val match = pm.queryIntentActivities(query, 0)
+            .firstOrNull { normalize(it.loadLabel(pm).toString()) == name } ?: return null
+        val launch = pm.getLaunchIntentForPackage(match.activityInfo.packageName) ?: return null
+        return launchIntent(context, launch, "Abrí " + match.loadLabel(pm) + ".")
     }
 
     private fun launchIntent(context: Context, intent: Intent, success: String): String {
