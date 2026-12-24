@@ -135,7 +135,7 @@ object WakeWordModelInstaller {
         ZipInputStream(BufferedInputStream(FileInputStream(archive))).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                val normalized = entry.name.replace('\\', '/')
+                val normalized = entry.name.replace('\\\\', '/')
                 if (normalized.startsWith("/") || normalized.split('/').any { it == ".." }) {
                     throw IOException("El archivo del modelo contiene una ruta no válida.")
                 }
@@ -184,10 +184,15 @@ object WakeWordModelInstaller {
     }
 
     private fun isValidModel(directory: File): Boolean {
+        // This Vosk small Spanish model uses Gr.fst + HCLr.fst and
+        // word_boundary.int; it does NOT contain graph/words.txt.
         return directory.isDirectory &&
             File(directory, "am/final.mdl").isFile &&
             File(directory, "conf/model.conf").isFile &&
-            File(directory, "graph/words.txt").isFile
+            File(directory, "conf/mfcc.conf").isFile &&
+            File(directory, "graph/Gr.fst").isFile &&
+            File(directory, "graph/HCLr.fst").isFile &&
+            File(directory, "graph/phones/word_boundary.int").isFile
     }
 
     private fun sha256(file: File): String {
