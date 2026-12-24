@@ -22,22 +22,37 @@ object WakeWordModelInstaller {
     private const val EXPECTED_SHA256 =
         "09b239888f633ef2f0b4e09736e3d9936acfd810bc65d53fad45261762c6511f"
     private const val MAX_ARCHIVE_BYTES = 55L * 1024L * 1024L
+    private const val MAX_EXTRACTED_BYTES = 180L * 1024L * 1024L
 
     @Throws(IOException::class)
     fun ensureInstalled(context: Context): File {
         val target = File(context.filesDir, MODEL_NAME)
         if (isValidModel(target)) return target
 
-        val archive = File(context.cacheDir, "vosk-es-model.zip")
+        // Keep the archive out of cacheDir: Android may evict cache files while
+        // the download/extraction is running.
+        val archive = File(context.filesDir, "$MODEL_NAME.zip")
+        val partial = File(context.filesDir, "$MODEL_NAME.zip.part")
         val temporary = File(context.filesDir, "$MODEL_NAME.tmp")
         temporary.deleteRecursively()
+        partial.delete()
         archive.delete()
 
         try {
-            downloadAndVerify(archive)
+            downloadAndVerify(partial)
+            if (!partial.isFile || partial.length() <= 0L) {
+                throw IOException("La descarga terminó, pero el archivo ZIP no existe o está vacío.")
+            }
+            if (!partial.renameTo(archive)) {
+                throw IOException("La descarga terminó, pero no se pudo guardar el ZIP del modelo.")
+            }
+            if (!archive.isFile || archive.length() <= 0L) {
+                throw IOException("No se encontró el ZIP del modelo después de guardarlo.")
+            }
+
             extractSafely(archive, temporary)
             if (!isValidModel(temporary)) {
-                throw IOException("El modelo descargado está incompleto.")
+                throw IOException("El ZIP se descargó, pero su contenido no está completo.")
             }
             if (target.exists() && !target.deleteRecursively()) {
                 throw IOException("No se pudo reemplazar el modelo anterior.")
@@ -47,6 +62,7 @@ object WakeWordModelInstaller {
             }
             return target
         } finally {
+            partial.delete()
             archive.delete()
             temporary.deleteRecursively()
         }
@@ -54,55 +70,72 @@ object WakeWordModelInstaller {
 
     private fun downloadAndVerify(destination: File) {
         val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 20_000
-            readTimeout = 120_000
+            connectTimeout = 30_000
+            readTimeout = 180_000
             requestMethod = "GET"
             instanceFollowRedirects = true
             useCaches = false
         }
         try {
             connection.connect()
-            if (connection.responseCode !in 200..299) {
-                throw IOException("No se pudo descargar el modelo (HTTP ${connection.responseCode}).")
+            val response = connection.responseCode
+            if (response !in 200..299) {
+                throw IOException("No se pudo descargar el modelo (HTTP $response).")
             }
             val declaredLength = connection.contentLengthLong
+            if (declaredLength == 0L) {
+                throw IOException("El servidor respondió con un archivo vacío.")
+            }
             if (declaredLength > MAX_ARCHIVE_BYTES) {
                 throw IOException("El archivo del modelo supera el tamaño permitido.")
             }
             connection.inputStream.use { input ->
-                FileOutputStream(destination).use { output ->
+                FileOutputStream(destination, false).use { output ->
                     val buffer = ByteArray(16 * 1024)
                     var total = 0L
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
+                        if (count == 0) continue
                         total += count
                         if (total > MAX_ARCHIVE_BYTES) {
-                            throw IOException("La descarga del modelo es demasiado grande.")
+                            throw IOException("La descarga del modelo supera el tamaño permitido.")
                         }
                         output.write(buffer, 0, count)
                     }
                     output.fd.sync()
+                    if (total == 0L) {
+                        throw IOException("El servidor no entregó datos para el modelo.")
+                    }
                 }
             }
         } finally {
             connection.disconnect()
         }
 
+        if (!destination.isFile || destination.length() <= 0L) {
+            throw IOException("No se creó el archivo descargado del modelo.")
+        }
         val actualHash = sha256(destination)
         if (!actualHash.equals(EXPECTED_SHA256, ignoreCase = true)) {
             destination.delete()
-            throw IOException("La verificación del modelo falló. No se instalará.")
+            throw IOException("La descarga llegó incompleta o dañada (SHA-256 incorrecto).")
         }
     }
 
     private fun extractSafely(archive: File, destination: File) {
+        if (!archive.isFile || archive.length() <= 0L) {
+            throw IOException("No se puede extraer: el ZIP del modelo no existe.")
+        }
+        if (!destination.exists() && !destination.mkdirs()) {
+            throw IOException("No se pudo crear la carpeta temporal del modelo.")
+        }
         val root = destination.canonicalFile
         var extractedBytes = 0L
         ZipInputStream(BufferedInputStream(FileInputStream(archive))).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                val normalized = entry.name.replace('\\', '/')
+                val normalized = entry.name.replace('\\\\', '/')
                 if (normalized.startsWith("/") || normalized.split('/').any { it == ".." }) {
                     throw IOException("El archivo del modelo contiene una ruta no válida.")
                 }
@@ -121,11 +154,27 @@ object WakeWordModelInstaller {
                     throw IOException("Ruta de extracción no válida.")
                 }
                 if (entry.isDirectory) {
-                    outputFile.mkdirs()
+                    if (!outputFile.exists() && !outputFile.mkdirs()) {
+                        throw IOException("No se pudo crear una carpeta del modelo.")
+                    }
                 } else {
-                    outputFile.parentFile?.mkdirs()
+                    outputFile.parentFile?.let { parent ->
+                        if (!parent.exists() && !parent.mkdirs()) {
+                            throw IOException("No se pudo crear una carpeta del modelo.")
+                        }
+                    }
                     FileOutputStream(outputFile).use { output ->
-                        zip.copyTo(output)
+                        val buffer = ByteArray(16 * 1024)
+                        while (true) {
+                            val count = zip.read(buffer)
+                            if (count < 0) break
+                            if (count == 0) continue
+                            extractedBytes += count
+                            if (extractedBytes > MAX_EXTRACTED_BYTES) {
+                                throw IOException("El contenido extraído supera el tamaño permitido.")
+                            }
+                            output.write(buffer, 0, count)
+                        }
                         output.fd.sync()
                     }
                 }
