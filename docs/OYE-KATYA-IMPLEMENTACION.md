@@ -22,12 +22,12 @@
 ## Evaluación de motores
 
 - **openWakeWord Android**: existe un port Kotlin con inferencia ONNX local y modelos preentrenados para «Hey Jarvis», «Alexa» y «Hey Mycroft». Admite modelos personalizados, pero hay que entrenarlos y comprobar licencia/modelo; los modelos incluidos no reconocen «Oye Katya» directamente.
-- **sherpa-onnx KWS**: documenta keyword spotting de vocabulario abierto, donde se puede configurar una frase sin entrenar un clasificador específico. Tiene aplicación Android de ejemplo. Falta validar un modelo acústico/tokenizador adecuado para español y su coste de memoria/CPU en el Galaxy A05.
+- **sherpa-onnx KWS**: documenta keyword spotting de vocabulario abierto y tiene aplicación Android de ejemplo, pero la documentación/comunidad indica que los modelos KWS preentrenados disponibles se centran en inglés/chino; para KWS español hay que entrenar/adaptar un modelo. sherpa-onnx sí tiene ASR español, pero usar ASR continuo para detectar una frase sería otra arquitectura y puede consumir más recursos.
 - **Porcupine**: Android y palabras personalizadas, pero requiere AccessKey y un modelo de idioma apropiado. No se selecciona por ahora para evitar atar el proyecto a una credencial/condiciones externas.
 
 ## Decisión provisional
 
-No implementar un bucle de micrófono falso ni usar Android SpeechRecognizer como escucha permanente. Primero validar un motor realmente local que pueda reconocer «Oye Katya» en español, con modelo/licencia compatibles y consumo razonable. Después integrar el motor en un servicio foreground de micrófono con interruptor persistente.
+No implementar un bucle de micrófono falso ni usar Android SpeechRecognizer como escucha permanente. Los modelos KWS listos para usar que encontramos no resuelven directamente la frase española «Oye Katya». Hay dos rutas reales: entrenar un modelo KWS personalizado (openWakeWord/sherpa-onnx, con datos y validación) o probar ASR streaming español local y disparar solo cuando la transcripción coincida con la frase. Antes de integrar el servicio, medir tamaño, memoria, CPU y falsos positivos en un dispositivo comparable al Galaxy A05. Luego integrar el motor elegido en un servicio foreground de micrófono con interruptor persistente.
 
 ## Pruebas de aceptación en Galaxy A05 / Android 15
 
