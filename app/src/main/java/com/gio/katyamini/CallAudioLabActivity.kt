@@ -30,164 +30,155 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.sqrt
 
-/**
- * Prueba local de micrófono y altavoz.
- * Graba hasta 60 segundos y guarda el WAV en el almacenamiento privado de la app.
- * No sube audio a Internet ni captura el audio de llamadas telefónicas.
- */
+/** Local microphone/speaker diagnostic. The live meter never stores or transmits samples. */
 class CallAudioLabActivity : ComponentActivity() {
     private val sampleRate = 16000
     private val maxDurationSeconds = 60
+    private val meterDurationSeconds = 20
     private val status = mutableStateOf("Podés grabar hasta 1 minuto. El audio se guarda solo en este teléfono.")
+    private val meterStatus = mutableStateOf("El medidor no graba ni guarda audio.")
+    private val meterRunning = mutableStateOf(false)
+    @Volatile private var meterInProgress = false
+    @Volatile private var meterStopRequested = false
     @Volatile private var recordedSamples: ShortArray? = null
     private val hasRecording = mutableStateOf(false)
     private val recordingState = mutableStateOf(false)
     @Volatile private var recordingInProgress = false
     @Volatile private var stopRequested = false
+    private val recordingFile: File get() = File(filesDir, "katya_audio_diagnostic.wav")
 
-    private val recordingFile: File
-        get() = File(filesDir, "katya_audio_diagnostic.wav")
-
-    private val microphonePermission = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) startMicrophoneTest()
-        else status.value = "No se concedió el permiso de micrófono."
+    private val recordingPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startMicrophoneTest() else status.value = "No se concedió el permiso de micrófono."
+    }
+    private val meterPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startLiveMicMeter() else meterStatus.value = "No se concedió el permiso de micrófono."
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadSavedRecording()
-
         setContent {
             MaterialTheme {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color(0xFF150F24))
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
+                Column(Modifier.fillMaxSize().background(Color(0xFF150F24)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Diagnóstico local de audio", color = Color(0xFFEDE5FF), style = MaterialTheme.typography.headlineSmall)
-                    Text(
-                        "Grabación de hasta 1 minuto. Se guarda en el almacenamiento privado de Katya Mini; no se envía a Internet y no graba llamadas.",
-                        color = Color(0xFFD8CCF5)
-                    )
-                    Button(
-                        onClick = {
-                            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                startMicrophoneTest()
-                            } else {
-                                microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        },
-                        enabled = !recordingState.value,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Iniciar grabación (máx. 1 minuto)")
-                    }
-                    Button(
-                        onClick = { stopRecording() },
-                        enabled = recordingState.value,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Detener y guardar grabación")
-                    }
-                    Button(
-                        onClick = { playRecordedAudio() },
-                        enabled = hasRecording.value && !recordingState.value,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Reproducir audio guardado")
-                    }
-                    Button(
-                        onClick = { finish() },
-                        enabled = !recordingState.value,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Volver a Katya Mini")
-                    }
+                    Text("Grabación de hasta 1 minuto. Se guarda en el almacenamiento privado de Katya Mini; no se envía a Internet y no graba llamadas.", color = Color(0xFFD8CCF5))
+                    Button(onClick = {
+                        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startMicrophoneTest()
+                        else recordingPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    }, enabled = !recordingState.value && !meterRunning.value, modifier = Modifier.fillMaxWidth()) { Text("Iniciar grabación (máx. 1 minuto)") }
+                    Button(onClick = { stopRecording() }, enabled = recordingState.value, modifier = Modifier.fillMaxWidth()) { Text("Detener y guardar grabación") }
+                    Button(onClick = { playRecordedAudio() }, enabled = hasRecording.value && !recordingState.value && !meterRunning.value, modifier = Modifier.fillMaxWidth()) { Text("Reproducir audio guardado") }
+                    Text("Prueba de entrada del micrófono", color = Color(0xFFEDE5FF), style = MaterialTheme.typography.titleMedium)
+                    Text("Medición de 20 segundos. No graba ni guarda voz: solo muestra el nivel que recibe el micrófono. Si probás durante una llamada, avisá a la otra persona y usá altavoz.", color = Color(0xFFD8CCF5))
+                    Button(onClick = {
+                        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startLiveMicMeter()
+                        else meterPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    }, enabled = !recordingState.value && !meterRunning.value, modifier = Modifier.fillMaxWidth()) { Text("Medir nivel del micrófono (20 s)") }
+                    Button(onClick = { stopLiveMicMeter() }, enabled = meterRunning.value, modifier = Modifier.fillMaxWidth()) { Text("Detener medición") }
+                    Text(meterStatus.value, color = Color(0xFFBDA7F5))
+                    Button(onClick = { finish() }, enabled = !recordingState.value && !meterRunning.value, modifier = Modifier.fillMaxWidth()) { Text("Volver a Katya Mini") }
                     Text(status.value, color = Color(0xFFBDA7F5))
                 }
             }
         }
     }
 
-    private fun startMicrophoneTest() {
-        if (recordingInProgress) return
-
-        val minBuffer = AudioRecord.getMinBufferSize(
-            sampleRate,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT
-        )
-        if (minBuffer <= 0) {
-            status.value = "Este dispositivo no pudo iniciar la prueba de micrófono."
-            return
-        }
-
-        recordingInProgress = true
-        recordingState.value = true
-        stopRequested = false
-        status.value = "Grabando: 0/$maxDurationSeconds segundos. Hablá normalmente…"
-
+    private fun startLiveMicMeter() {
+        if (meterInProgress || recordingInProgress) return
+        val minBuffer = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        if (minBuffer <= 0) { meterStatus.value = "Este dispositivo no pudo iniciar el medidor."; return }
+        meterInProgress = true
+        meterRunning.value = true
+        meterStopRequested = false
+        meterStatus.value = "Midiendo la entrada del micrófono…"
         Thread({
             var recorder: AudioRecord? = null
             try {
-                recorder = AudioRecord(
-                    MediaRecorder.AudioSource.MIC,
-                    sampleRate,
-                    AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                    maxOf(minBuffer * 2, sampleRate * 2)
-                )
-                if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-                    throw IllegalStateException("AudioRecord no pudo inicializarse.")
+                recorder = AudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuffer * 2, sampleRate))
+                if (recorder.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException("AudioRecord no pudo inicializarse.")
+                val chunk = ShortArray(512)
+                val startedAt = android.os.SystemClock.elapsedRealtime()
+                var lastUpdateAt = 0L
+                recorder.startRecording()
+                while (!meterStopRequested) {
+                    val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
+                    if (elapsed >= meterDurationSeconds * 1000L) break
+                    val count = recorder.read(chunk, 0, chunk.size)
+                    if (count < 0) throw IllegalStateException("Error al leer el micrófono: " + count)
+                    if (count == 0) continue
+                    var sumSquares = 0.0
+                    for (i in 0 until count) { val sample = chunk[i].toDouble(); sumSquares += sample * sample }
+                    val rms = sqrt(sumSquares / count)
+                    val percent = (rms / 32768.0 * 100.0).coerceIn(0.0, 100.0)
+                    val dbfs = if (rms > 0.0) 20.0 * kotlin.math.log10(rms / 32768.0) else -120.0
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - lastUpdateAt >= 200L) {
+                        lastUpdateAt = now
+                        val seconds = (elapsed / 1000L).toInt()
+                        val line = "Micrófono: " + String.format(java.util.Locale.US, "%.2f", percent) + "% · " + String.format(java.util.Locale.US, "%.1f", dbfs) + " dBFS · " + seconds + "/" + meterDurationSeconds + " s"
+                        runOnUiThread { meterStatus.value = line }
+                    }
                 }
+                try { recorder.stop() } catch (_: Exception) {}
+                runOnUiThread { meterStatus.value = if (meterStopRequested) "Medición detenida. No se guardó ningún audio." else "Medición finalizada. No se guardó ningún audio." }
+            } catch (error: Exception) {
+                runOnUiThread { meterStatus.value = "No se pudo medir el micrófono: " + (error.message ?: "error desconocido") }
+            } finally {
+                try { recorder?.release() } catch (_: Exception) {}
+                meterInProgress = false
+                runOnUiThread { meterRunning.value = false }
+            }
+        }, "katya-live-mic-meter").start()
+    }
 
+    private fun stopLiveMicMeter() { if (meterInProgress) { meterStopRequested = true; meterStatus.value = "Deteniendo medición…" } }
+    override fun onDestroy() { stopRequested = true; meterStopRequested = true; super.onDestroy() }
+
+    private fun startMicrophoneTest() {
+        if (recordingInProgress || meterInProgress) return
+        val minBuffer = AudioRecord.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        if (minBuffer <= 0) { status.value = "Este dispositivo no pudo iniciar la prueba de micrófono."; return }
+        recordingInProgress = true
+        recordingState.value = true
+        stopRequested = false
+        status.value = "Grabando: 0/" + maxDurationSeconds + " segundos. Hablá normalmente…"
+        Thread({
+            var recorder: AudioRecord? = null
+            try {
+                recorder = AudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuffer * 2, sampleRate * 2))
+                if (recorder.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException("AudioRecord no pudo inicializarse.")
                 val samples = ShortArray(sampleRate * maxDurationSeconds)
                 val chunk = ShortArray(1024)
                 var offset = 0
                 var lastShownSecond = -1
                 val startedAt = android.os.SystemClock.elapsedRealtime()
-
                 recorder.startRecording()
                 while (offset < samples.size && !stopRequested) {
                     val count = recorder.read(chunk, 0, minOf(chunk.size, samples.size - offset))
-                    if (count < 0) throw IllegalStateException("Error al leer el micrófono: $count")
+                    if (count < 0) throw IllegalStateException("Error al leer el micrófono: " + count)
                     if (count == 0) continue
-
                     System.arraycopy(chunk, 0, samples, offset, count)
                     offset += count
-
                     val elapsedSeconds = ((android.os.SystemClock.elapsedRealtime() - startedAt) / 1000L).toInt()
                     if (elapsedSeconds != lastShownSecond) {
                         lastShownSecond = elapsedSeconds
-                        runOnUiThread {
-                            if (recordingInProgress) {
-                                status.value = "Grabando: ${elapsedSeconds.coerceAtMost(maxDurationSeconds)}/$maxDurationSeconds segundos…"
-                            }
-                        }
+                        runOnUiThread { if (recordingInProgress) status.value = "Grabando: " + elapsedSeconds.coerceAtMost(maxDurationSeconds) + "/" + maxDurationSeconds + " segundos…" }
                     }
                 }
-
                 recorder.stop()
                 if (offset <= 0) throw IllegalStateException("No se capturó audio.")
-
                 val captured = samples.copyOf(offset)
                 saveWav(captured)
                 recordedSamples = captured
-
                 runOnUiThread {
                     hasRecording.value = true
-                    val seconds = (captured.size / sampleRate.toFloat())
-                    status.value = "¡Audio guardado! Duración: ${"%.1f".format(java.util.Locale.US, seconds)} s. Podés reproducirlo cuando quieras."
+                    val seconds = captured.size / sampleRate.toFloat()
+                    status.value = "¡Audio guardado! Duración: " + String.format(java.util.Locale.US, "%.1f", seconds) + " s. Podés reproducirlo cuando quieras."
                 }
             } catch (error: Exception) {
-                runOnUiThread {
-                    status.value = "No se pudo completar la grabación: ${error.message ?: "error desconocido"}"
-                }
+                runOnUiThread { status.value = "No se pudo completar la grabación: " + (error.message ?: "error desconocido") }
             } finally {
                 try { recorder?.release() } catch (_: Exception) {}
                 recordingInProgress = false
@@ -196,40 +187,18 @@ class CallAudioLabActivity : ComponentActivity() {
         }, "katya-local-audio-test").start()
     }
 
-    private fun stopRecording() {
-        if (!recordingInProgress) return
-        stopRequested = true
-        status.value = "Deteniendo y guardando el audio…"
-    }
+    private fun stopRecording() { if (recordingInProgress) { stopRequested = true; status.value = "Deteniendo y guardando el audio…" } }
 
     private fun saveWav(samples: ShortArray) {
         val pcmBytes = ByteArrayOutputStream(samples.size * 2)
-        for (sample in samples) {
-            pcmBytes.write(sample.toInt() and 0xFF)
-            pcmBytes.write((sample.toInt() shr 8) and 0xFF)
-        }
+        for (sample in samples) { pcmBytes.write(sample.toInt() and 0xFF); pcmBytes.write((sample.toInt() shr 8) and 0xFF) }
         val pcm = pcmBytes.toByteArray()
         val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
-            put("RIFF".toByteArray(Charsets.US_ASCII))
-            putInt(36 + pcm.size)
-            put("WAVE".toByteArray(Charsets.US_ASCII))
-            put("fmt ".toByteArray(Charsets.US_ASCII))
-            putInt(16)
-            putShort(1)
-            putShort(1)
-            putInt(sampleRate)
-            putInt(sampleRate * 2)
-            putShort(2)
-            putShort(16)
-            put("data".toByteArray(Charsets.US_ASCII))
-            putInt(pcm.size)
+            put("RIFF".toByteArray(Charsets.US_ASCII)); putInt(36 + pcm.size); put("WAVE".toByteArray(Charsets.US_ASCII))
+            put("fmt ".toByteArray(Charsets.US_ASCII)); putInt(16); putShort(1); putShort(1); putInt(sampleRate)
+            putInt(sampleRate * 2); putShort(2); putShort(16); put("data".toByteArray(Charsets.US_ASCII)); putInt(pcm.size)
         }.array()
-
-        FileOutputStream(recordingFile).use { output ->
-            output.write(header)
-            output.write(pcm)
-            output.flush()
-        }
+        FileOutputStream(recordingFile).use { it.write(header); it.write(pcm); it.flush() }
     }
 
     private fun loadSavedRecording() {
@@ -237,59 +206,30 @@ class CallAudioLabActivity : ComponentActivity() {
             if (!recordingFile.exists() || recordingFile.length() <= 44L) return
             val bytes = FileInputStream(recordingFile).use { it.readBytes() }
             if (bytes.size <= 44) return
-            val pcmLength = bytes.size - 44
-            val samples = ShortArray(pcmLength / 2)
-            ByteBuffer.wrap(bytes, 44, samples.size * 2)
-                .order(ByteOrder.LITTLE_ENDIAN)
-                .asShortBuffer()
-                .get(samples)
+            val samples = ShortArray((bytes.size - 44) / 2)
+            ByteBuffer.wrap(bytes, 44, samples.size * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples)
             recordedSamples = samples
             hasRecording.value = true
             status.value = "Hay una grabación guardada en este teléfono. Podés reproducirla o hacer otra."
-        } catch (_: Exception) {
-            status.value = "No se pudo cargar la grabación anterior."
-        }
+        } catch (_: Exception) { status.value = "No se pudo cargar la grabación anterior." }
     }
 
     private fun playRecordedAudio() {
-        val samples = recordedSamples ?: run {
-            status.value = "Primero realizá una grabación."
-            return
-        }
+        val samples = recordedSamples ?: run { status.value = "Primero realizá una grabación."; return }
         Thread({
             var player: AudioTrack? = null
             try {
-                val format = AudioFormat.Builder()
-                    .setSampleRate(sampleRate)
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build()
-                val attributes = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-                player = AudioTrack.Builder()
-                    .setAudioAttributes(attributes)
-                    .setAudioFormat(format)
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .setBufferSizeInBytes(samples.size * 2)
-                    .build()
+                val format = AudioFormat.Builder().setSampleRate(sampleRate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
+                val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+                player = AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(format).setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(samples.size * 2).build()
                 val written = player.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
                 if (written <= 0) throw IllegalStateException("No se pudo preparar la reproducción.")
                 player.play()
-                val durationMs = (samples.size * 1000L) / sampleRate
-                Thread.sleep(durationMs + 250L)
-                runOnUiThread {
-                    status.value = "Reproducción finalizada. El archivo sigue guardado en este teléfono."
-                }
+                Thread.sleep((samples.size * 1000L) / sampleRate + 250L)
+                runOnUiThread { status.value = "Reproducción finalizada. El archivo sigue guardado en este teléfono." }
             } catch (error: Exception) {
-                runOnUiThread {
-                    status.value = "No se pudo reproducir el audio: ${error.message ?: "error desconocido"}"
-                }
-            } finally {
-                try { player?.stop() } catch (_: Exception) {}
-                try { player?.release() } catch (_: Exception) {}
-            }
+                runOnUiThread { status.value = "No se pudo reproducir el audio: " + (error.message ?: "error desconocido") }
+            } finally { try { player?.stop() } catch (_: Exception) {}; try { player?.release() } catch (_: Exception) {} }
         }, "katya-local-audio-playback").start()
     }
 }
