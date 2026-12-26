@@ -54,6 +54,7 @@ class CallAudioLabActivity : ComponentActivity() {
     @Volatile private var recordingInProgress = false
     @Volatile private var stopRequested = false
     private val recordingFile: File get() = File(filesDir, "katya_audio_diagnostic.wav")
+    private val audioManager: AudioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
 
     private val recordingPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startMicrophoneTest() else status.value = "No se concedió el permiso de micrófono."
@@ -112,11 +113,7 @@ class CallAudioLabActivity : ComponentActivity() {
                     val callback = object : AudioManager.AudioRecordingCallback() {
                         override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>) {
                             val config = configs.firstOrNull { it.clientAudioSessionId == sessionId }
-                            val line = if (config == null) {
-                                "Android: no informó una configuración activa para el micrófono de Katya."
-                            } else {
-                                describeRecordingConfiguration(config)
-                            }
+                            val line = describeAudioEnvironment(config, configs.size)
                             runOnUiThread { meterConfigStatus.value = line }
                         }
                     }
@@ -131,9 +128,9 @@ class CallAudioLabActivity : ComponentActivity() {
                 activeRecorder.startRecording()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val initialConfig = activeRecorder.activeRecordingConfiguration
+                    val activeConfigs = try { audioManager.activeRecordingConfigurations } catch (_: Exception) { emptyList() }
                     runOnUiThread {
-                        meterConfigStatus.value = if (initialConfig != null) describeRecordingConfiguration(initialConfig)
-                        else "Android todavía no informó una configuración activa. Esperando cambios…"
+                        meterConfigStatus.value = describeAudioEnvironment(initialConfig, activeConfigs.size)
                     }
                 }
                 while (!meterStopRequested) {
@@ -168,6 +165,30 @@ class CallAudioLabActivity : ComponentActivity() {
                 runOnUiThread { meterRunning.value = false }
             }
         }, "katya-live-mic-meter").start()
+    }
+
+
+    /**
+     * Reports only Android audio-routing metadata. It never reads or stores another app's audio.
+     * A missing client configuration is not proof that a call is active or that capture is silenced.
+     */
+    private fun describeAudioEnvironment(
+        ownConfig: AudioRecordingConfiguration?,
+        activeConfigCount: Int
+    ): String {
+        val mode = when (audioManager.mode) {
+            AudioManager.MODE_NORMAL -> "NORMAL"
+            AudioManager.MODE_RINGTONE -> "RINGTONE"
+            AudioManager.MODE_IN_CALL -> "IN_CALL"
+            AudioManager.MODE_IN_COMMUNICATION -> "IN_COMMUNICATION (VoIP posible)"
+            else -> "modo " + audioManager.mode
+        }
+        val own = if (ownConfig == null) {
+            "Katya: Android no expone una configuración activa para esta sesión."
+        } else {
+            describeRecordingConfiguration(ownConfig)
+        }
+        return "AudioManager: $mode · sesiones de captura activas informadas: $activeConfigCount. $own"
     }
 
     private fun describeRecordingConfiguration(config: AudioRecordingConfiguration): String {
