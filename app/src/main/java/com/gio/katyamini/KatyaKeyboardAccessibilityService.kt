@@ -16,6 +16,15 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.graphics.Rect
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.TextView
 import java.text.Normalizer
 
 class KatyaKeyboardAccessibilityService : AccessibilityService() {
@@ -23,6 +32,62 @@ class KatyaKeyboardAccessibilityService : AccessibilityService() {
     @Volatile private var callProbeStopRequested = false
     @Volatile private var callProbeRecorder: AudioRecord? = null
     @Volatile private var callProbeListener: ((String, Boolean) -> Unit)? = null
+    @Volatile private var callProbeOverlay: TextView? = null
+
+    /** A real AccessibilityService window, not an ordinary app overlay. */
+    private fun showCallProbeOverlay(): Boolean {
+        if (Looper.myLooper() != Looper.getMainLooper()) return false
+        if (callProbeOverlay != null) return true
+        return try {
+            val density = resources.displayMetrics.density
+            val banner = TextView(this).apply {
+                text = "KATYA · PRUEBA DE MICRÓFONO · TOCÁ PARA DETENER"
+                setTextColor(Color.WHITE)
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setPadding((14 * density).toInt(), (10 * density).toInt(), (14 * density).toInt(), (10 * density).toInt())
+                background = GradientDrawable().apply {
+                    setColor(0xEE21183A.toInt())
+                    cornerRadius = 14 * density
+                    setStroke((1 * density).toInt(), 0xFFBDA7F5.toInt())
+                }
+                isClickable = true
+                isFocusable = false
+                setOnClickListener { stopCallAudioProbeInternal() }
+                contentDescription = "Prueba de micrófono de Katya activa. Tocá para detener."
+            }
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = (24 * density).toInt()
+            }
+            (getSystemService(WINDOW_SERVICE) as WindowManager).addView(banner, params)
+            callProbeOverlay = banner
+            true
+        } catch (_: Exception) {
+            callProbeOverlay = null
+            false
+        }
+    }
+
+    private fun removeCallProbeOverlay() {
+        val remove = Runnable {
+            val banner = callProbeOverlay
+            callProbeOverlay = null
+            if (banner != null) {
+                try { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(banner) } catch (_: Exception) {}
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) remove.run()
+        else Handler(Looper.getMainLooper()).post(remove)
+    }
     companion object {
         @Volatile private var activeInstance: KatyaKeyboardAccessibilityService? = null
 
@@ -230,6 +295,11 @@ class KatyaKeyboardAccessibilityService : AccessibilityService() {
             return false
         }
 
+        if (!showCallProbeOverlay()) {
+            listener("Android no permitió mostrar la interfaz de Accesibilidad necesaria para esta prueba. No iniciaré una captura sin ese indicador.", false)
+            return false
+        }
+
         callProbeRunning = true
         callProbeStopRequested = false
         callProbeListener = listener
@@ -239,6 +309,7 @@ class KatyaKeyboardAccessibilityService : AccessibilityService() {
 
         Thread({
             var recorder: AudioRecord? = null
+            var recordingCallback: AudioManager.AudioRecordingCallback? = null
             try {
                 val format = AudioFormat.Builder()
                     .setSampleRate(sampleRate)
@@ -253,6 +324,22 @@ class KatyaKeyboardAccessibilityService : AccessibilityService() {
                 callProbeRecorder = recorder
                 if (recorder.state != AudioRecord.STATE_INITIALIZED) {
                     throw IllegalStateException("AudioRecord no pudo inicializarse.")
+                }
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    val sessionId = recorder.audioSessionId
+                    val callback = object : AudioManager.AudioRecordingCallback() {
+                        override fun onRecordingConfigChanged(configs: MutableList<android.media.AudioRecordingConfiguration>) {
+                            val config = configs.firstOrNull { it.clientAudioSessionId == sessionId }
+                            val line = if (config == null) {
+                                "Android no muestra la sesión de captura activa."
+                            } else {
+                                "Android silencia esta captura: " + if (config.isClientSilenced) "SÍ" else "NO"
+                            }
+                            listener("Estado de audio: " + line, true)
+                        }
+                    }
+                    recordingCallback = callback
+                    audioManager.registerAudioRecordingCallback(callback, Handler(Looper.getMainLooper()))
                 }
                 recorder.startRecording()
 
@@ -309,12 +396,16 @@ class KatyaKeyboardAccessibilityService : AccessibilityService() {
                 listener("No se pudo probar el audio de llamada: " +
                     (error.message ?: "error desconocido") + ". No se guardó ningún audio.", false)
             } finally {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q && recordingCallback != null) {
+                    try { audioManager.unregisterAudioRecordingCallback(recordingCallback) } catch (_: Exception) {}
+                }
                 try { recorder?.stop() } catch (_: Exception) {}
                 try { recorder?.release() } catch (_: Exception) {}
                 callProbeRecorder = null
                 callProbeRunning = false
                 callProbeStopRequested = false
                 callProbeListener = null
+                removeCallProbeOverlay()
             }
         }, "katya-call-mic-probe").start()
         return true
@@ -331,6 +422,7 @@ class KatyaKeyboardAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         stopCallAudioProbeInternal()
+        removeCallProbeOverlay()
         if (activeInstance === this) activeInstance = null
         super.onDestroy()
     }
