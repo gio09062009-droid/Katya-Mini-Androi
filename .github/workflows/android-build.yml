@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feat/katya-call-assistant-foundation" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
