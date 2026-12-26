@@ -1,6 +1,6 @@
 # Fase 1 — Viabilidad de audio y llamadas
 
-Estado: investigación documental y pruebas locales completadas. En el Galaxy A05, el medidor detecta sonido fuera de una llamada, pero durante una llamada SIM con altavoz marca 0.00% / -120 dBFS.
+Estado: investigación documental y pruebas locales completadas parcialmente. En el Galaxy A05, el medidor detecta sonido fuera de una llamada. Durante una prueba de llamada de WhatsApp con altavoz, el medidor marcó 0.00% / -120.0 dBFS y Android no expuso una configuración activa para la sesión de Katya. **Todavía no hay una prueba SIM documentada y verificada.**
 
 ## Resumen ejecutivo
 
@@ -11,7 +11,7 @@ Por eso no se debe implementar auto-respuesta con conversación IA para llamadas
 ## Evidencia de Android
 
 1. **InCallService / ROLE_DIALER:** para sustituir la interfaz telefónica, la app debe solicitar el rol de teléfono predeterminado, manejar ACTION_DIAL y ofrecer interfaces completas de llamada entrante y en curso. Esto supone una responsabilidad grande y no resuelve por sí mismo el acceso al audio.
-2. **Captura durante una llamada:** Android distingue entre la entrada del micrófono y el audio digital de la llamada. Su documentación dice que, durante una llamada, una app ordinaria normalmente no recibe el micrófono; contempla excepciones para servicios de accesibilidad en condiciones concretas. Esa excepción no debe interpretarse como permiso general para leer el canal remoto (downlink/RX), ni como acceso a las fuentes VOICE_CALL, VOICE_UPLINK o VOICE_DOWNLINK. Para capturar directamente esos canales, Android exige una app privilegiada/preinstalada y CAPTURE_AUDIO_OUTPUT, permiso no disponible para una app normal de terceros.
+2. **Captura durante una llamada:** Android distingue entre la entrada del micrófono y el audio digital de la llamada. Su documentación contempla excepciones de captura de entrada para servicios de accesibilidad en condiciones concretas. Esa excepción no debe interpretarse como permiso general para leer el canal remoto (downlink/RX), ni como acceso a las fuentes VOICE_CALL, VOICE_UPLINK o VOICE_DOWNLINK. Para capturar directamente esos canales, Android exige una app privilegiada/preinstalada y CAPTURE_AUDIO_OUTPUT, permiso no disponible para una app normal de terceros.
 3. **Salida de voz:** que Katya pueda reproducir audio por el altavoz del teléfono no significa que Android lo enrute al canal de llamada. No existe una garantía pública para inyectar TTS en una llamada celular desde una app ordinaria.
 4. **Core-Telecom:** es una vía para construir llamadas VoIP propias e integrarlas con Android Telecom; no convierte una llamada celular existente ni una llamada de WhatsApp en una sesión de audio accesible para Katya.
 
@@ -42,39 +42,39 @@ Inspección de la rama de trabajo:
 
 ## Prototipo local
 
-`CallAudioLabActivity.kt` permite grabar hasta 60 segundos del micrófono, detener manualmente, guardar automáticamente un WAV en el directorio privado de la app y reproducirlo. La grabación no se transmite ni se comparte. Al borrar los datos o desinstalar Katya Mini, el archivo privado se elimina. La prueba local ya fue validada por el usuario. **No captura llamadas.**
+`CallAudioLabActivity.kt` permite grabar hasta 60 segundos del micrófono, detener manualmente, guardar un WAV en el directorio privado de la app y reproducirlo. Esta grabación solo ocurre después de tocar el botón de grabación; no es automática ni captura llamadas. El archivo no se transmite ni se comparte y se elimina al borrar los datos o desinstalar la app. **No captura llamadas.**
 
-## Segunda prueba: estado de captura informado por Android
+## Diagnóstico de captura informado por Android
 
-Se amplió el medidor de 20 segundos para registrar, solo en pantalla y sin guardar muestras, el estado que el framework informa sobre la sesión `AudioRecord` de Katya (Android 10 / API 29 o superior):
-- `isClientSilenced()`: indica si el framework está silenciando el audio entregado a esta app por la política de captura concurrente.
+El medidor de 20 segundos muestra el nivel recibido por la sesión `AudioRecord` de Katya y, en Android 10 / API 29 o superior, la configuración que Android informa para esa misma sesión:
+- `isClientSilenced()`: indica si el framework silencia el audio entregado a esta app por la política de captura concurrente.
 - `getAudioSource()`: muestra la fuente activa de la ruta de captura.
 - `getAudioDevice()`: muestra el tipo y nombre del dispositivo de entrada cuando Android lo informa.
-- `registerAudioRecordingCallback()` permite observar cambios de configuración; se registra antes de iniciar la captura y se desregistra al finalizar.
+- `registerAudioRecordingCallback()` observa cambios de configuración; se registra antes de iniciar la captura y se desregistra al finalizar.
+- También se muestra el modo de `AudioManager` y la cantidad de configuraciones de captura activas que el framework expone a la app.
 
-**Interpretación importante:** `isClientSilenced()` no detecta llamadas y no explica por sí solo por qué se silenció la captura. La documentación lo relaciona con la política de captura concurrente (por ejemplo, cuando la app deja de tener un proceso o servicio en primer plano). Un valor `false` tampoco demuestra que el micrófono esté recibiendo la voz remota de una llamada. El dato solo describe la captura que Android entrega a la sesión de Katya; no proporciona audio remoto ni habilita audio bidireccional.
+**Interpretación importante:** estos datos describen únicamente la sesión de captura de Katya y la información que Android decide exponer. No detectan de forma fiable una llamada, no dan acceso al audio remoto y no habilitan audio bidireccional. Si Android no expone una configuración para la sesión de Katya, no se puede leer `isClientSilenced()`; la ausencia de configuración no demuestra por sí sola que el framework la haya silenciado.
 
-En versiones anteriores a Android 10, el diagnóstico detallado se indica como no disponible y el medidor de nivel sigue funcionando como antes. No se agregaron permisos ni se guardan/transmiten muestras en la medición en vivo.
+En versiones anteriores a Android 10, el diagnóstico detallado se indica como no disponible y el medidor de nivel sigue funcionando. La medición en vivo no guarda ni transmite muestras.
 
-## Tercera prueba: llamada SIM en el Galaxy A05
+## Prueba de llamada de WhatsApp en el Galaxy A05
 
-Prueba realizada por el usuario con una llamada SIM activa y el altavoz encendido:
-- Fuera de la llamada, el medidor de Katya sí detecta sonido.
-- Durante la llamada, el medidor queda en 0.00% / -120.0 dBFS.
-- La pantalla muestra: “Android todavía no informó una configuración activa. Esperando cambios…”.
-- No se observó una configuración activa de captura para la sesión de Katya en esa prueba.
+Prueba realizada por el usuario durante una llamada de **WhatsApp**, con el altavoz encendido:
+- Fuera de la llamada, el medidor de Katya detecta sonido.
+- Durante la llamada, el medidor marcó 0.00% / -120.0 dBFS.
+- La pantalla indicó que Android todavía no había informado una configuración activa para la sesión de Katya.
+- La consulta inicial de `activeRecordingConfiguration` tampoco devolvió una configuración para esa sesión en ese momento.
 
-**Revisión del código:** el medidor registra el callback antes de iniciar AudioRecord y, después de startRecording(), consulta también activeRecordingConfiguration. Por tanto, el mensaje observado no significa simplemente que faltó esperar un callback: la consulta inicial tampoco devolvió una configuración para esa sesión en ese momento.
+**Interpretación prudente:** el resultado confirma que esta implementación de `AudioRecord` no recibió señal útil durante esa prueba de WhatsApp en el A05. La ausencia de configuración no demuestra por sí sola que `isClientSilenced()` sea verdadero ni identifica con certeza la causa interna. Tampoco demuestra que todas las rutas acústicas o todos los dispositivos Android se comporten igual.
 
-**Interpretación prudente:** el resultado confirma que esta implementación de AudioRecord no recibe señal útil durante esa llamada en el A05. La ausencia de configuración no demuestra por sí sola que isClientSilenced() sea verdadero: ese valor solo puede leerse cuando Android entrega una configuración. Tampoco identifica con certeza la causa interna del silencio. El contraste con la prueba fuera de llamada apunta a una restricción de captura asociada al estado de llamada, pero no demuestra que toda ruta acústica o todo dispositivo Android se comporte igual.
+**Prueba SIM:** pendiente. No atribuir a una llamada celular los resultados de la prueba de WhatsApp.
 
-No se cambió el código de captura ni se añadieron permisos. La siguiente etapa es evaluar por separado, de forma manual y consentida, si el micrófono puede captar acústicamente el sonido del altavoz; esto no daría acceso digital al canal remoto ni resolvería cómo transmitir la voz de Katya hacia la llamada.
 ## Decisión y siguiente paso
 
-- **SIM:** no implementar todavía auto-respuesta conversacional. La vía nativa pública no ofrece el audio bidireccional requerido a una app normal.
+- **SIM:** no implementar todavía auto-respuesta conversacional. La vía nativa pública no ofrece el audio bidireccional requerido a una app normal. La prueba específica en este Galaxy A05 sigue pendiente.
 - **WhatsApp:** no prometer integración de llamadas; solo reconsiderarla si aparece una API oficial adecuada.
 - **Gratis:** no se ha confirmado una solución de producción gratuita para atender llamadas SIM/WhatsApp existentes con conversación IA.
-- **Siguiente investigación:** estudiar si un prototipo manual de puente acústico con altavoz puede captar de forma inteligible la voz remota en el A05, sin grabar ni almacenar una llamada. Esta prueba, si se realiza, debe ser voluntaria, con otra persona informada y de confianza, y no se debe confundir con acceso directo al audio digital de la llamada. Aun si la escucha acústica funciona, queda por resolver por separado cómo enviar la voz de Katya al canal telefónico. No habilitar auto-respuesta ni permisos/roles telefónicos para esta etapa.
+- **Siguiente investigación:** estudiar si un prototipo manual de puente acústico con altavoz puede captar de forma inteligible la voz remota en el A05. Debe ser una prueba voluntaria, con la otra persona informada y sin grabar ni almacenar la conversación. Aun si la escucha acústica funciona, queda por resolver cómo enviar la voz de Katya al canal telefónico. No habilitar auto-respuesta ni permisos/roles telefónicos para esta etapa.
 
 ## Fuentes oficiales consultadas
 
