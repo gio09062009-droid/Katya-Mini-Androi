@@ -44,6 +44,18 @@ Inspección de la rama de trabajo:
 
 `CallAudioLabActivity.kt` permite grabar hasta 60 segundos del micrófono, detener manualmente, guardar automáticamente un WAV en el directorio privado de la app y reproducirlo. La grabación no se transmite ni se comparte. Al borrar los datos o desinstalar Katya Mini, el archivo privado se elimina. La prueba local ya fue validada por el usuario. **No captura llamadas.**
 
+## Segunda prueba: estado de captura informado por Android
+
+Se amplió el medidor de 20 segundos para registrar, solo en pantalla y sin guardar muestras, el estado que el framework informa sobre la sesión `AudioRecord` de Katya (Android 10 / API 29 o superior):
+- `isClientSilenced()`: indica si el framework está silenciando el audio entregado a esta app por la política de captura concurrente.
+- `getAudioSource()`: muestra la fuente activa de la ruta de captura.
+- `getAudioDevice()`: muestra el tipo y nombre del dispositivo de entrada cuando Android lo informa.
+- `registerAudioRecordingCallback()` permite observar cambios de configuración; se registra antes de iniciar la captura y se desregistra al finalizar.
+
+**Interpretación importante:** `isClientSilenced()` no detecta llamadas y no explica por sí solo por qué se silenció la captura. La documentación lo relaciona con la política de captura concurrente (por ejemplo, cuando la app deja de tener un proceso o servicio en primer plano). Un valor `false` tampoco demuestra que el micrófono esté recibiendo la voz remota de una llamada. El dato solo describe la captura que Android entrega a la sesión de Katya; no proporciona audio remoto ni habilita audio bidireccional.
+
+En versiones anteriores a Android 10, el diagnóstico detallado se indica como no disponible y el medidor de nivel sigue funcionando como antes. No se agregaron permisos ni se guardan/transmiten muestras en la medición en vivo.
+
 ## Decisión y siguiente paso
 
 - **SIM:** no implementar todavía auto-respuesta conversacional. La vía nativa pública no ofrece el audio bidireccional requerido a una app normal.
