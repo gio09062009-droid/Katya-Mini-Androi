@@ -83,3 +83,17 @@ Prueba realizada por el usuario durante una llamada de **WhatsApp**, con el alta
 - Android Developers — Telecom framework: https://developer.android.com/develop/connectivity/telecom
 - Android Developers — Core-Telecom: https://developer.android.com/develop/connectivity/telecom/voip-app/telecom
 - Android Manifest permissions — CAPTURE_AUDIO_OUTPUT: https://developer.android.com/reference/android/Manifest.permission#CAPTURE_AUDIO_OUTPUT
+
+
+## Prototipo 2 — micrófono desde Accesibilidad durante llamada
+
+Se añadió a la rama de pruebas un experimento manual y temporal para el Galaxy A05:
+- La captura se inicia únicamente cuando el usuario pulsa «Probar micrófono durante llamada (20 s)».
+- La captura se ejecuta desde el servicio de Accesibilidad existente, usando `VOICE_RECOGNITION` a 48 kHz, no desde la actividad normal.
+- Solo calcula el nivel RMS/dBFS y muestra el estado de captura que Android informa.
+- No conserva muestras, no genera WAV, no transcribe, no transmite audio y no reproduce voz.
+- Requiere el servicio de Accesibilidad de Katya Mini activado, permiso de micrófono y una llamada activa en modo `IN_CALL` o `IN_COMMUNICATION`.
+- El usuario debe avisar a la otra persona y activar el altavoz. Se debe probar primero una llamada SIM y luego WhatsApp, por separado.
+- La prueba se detiene manualmente o al completar 20 segundos; al cerrar el diagnóstico se solicita detenerla.
+
+**Estado:** código añadido a la rama; compilación y prueba física de esta nueva función todavía pendientes. Que Android permita captura concurrente por Accesibilidad no garantiza que el A05 entregue a Katya la voz remota reproducida por el altavoz. Si el nivel sube cuando habla la otra persona mientras el usuario permanece en silencio, será evidencia de puente acústico de entrada, no acceso digital al audio de llamada. Aunque funcione, todavía no resuelve cómo enviar la voz de Katya a la otra persona.
