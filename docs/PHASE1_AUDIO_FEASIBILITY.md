@@ -1,6 +1,6 @@
 # Fase 1 — Viabilidad de audio y llamadas
 
-Estado: investigación documental inicial y prueba local del micrófono completada por el usuario. Todavía no existe una prueba de audio durante una llamada en el Galaxy A05.
+Estado: investigación documental y pruebas locales completadas. En el Galaxy A05, el medidor detecta sonido fuera de una llamada, pero durante una llamada SIM con altavoz marca 0.00% / -120 dBFS.
 
 ## Resumen ejecutivo
 
@@ -56,6 +56,19 @@ Se amplió el medidor de 20 segundos para registrar, solo en pantalla y sin guar
 
 En versiones anteriores a Android 10, el diagnóstico detallado se indica como no disponible y el medidor de nivel sigue funcionando como antes. No se agregaron permisos ni se guardan/transmiten muestras en la medición en vivo.
 
+## Tercera prueba: llamada SIM en el Galaxy A05
+
+Prueba realizada por el usuario con una llamada SIM activa y el altavoz encendido:
+- Fuera de la llamada, el medidor de Katya sí detecta sonido.
+- Durante la llamada, el medidor queda en 0.00% / -120.0 dBFS.
+- La pantalla muestra: “Android todavía no informó una configuración activa. Esperando cambios…”.
+- No se observó una configuración activa de captura para la sesión de Katya en esa prueba.
+
+**Revisión del código:** el medidor registra el callback antes de iniciar AudioRecord y, después de startRecording(), consulta también activeRecordingConfiguration. Por tanto, el mensaje observado no significa simplemente que faltó esperar un callback: la consulta inicial tampoco devolvió una configuración para esa sesión en ese momento.
+
+**Interpretación prudente:** el resultado confirma que esta implementación de AudioRecord no recibe señal útil durante esa llamada en el A05. La ausencia de configuración no demuestra por sí sola que isClientSilenced() sea verdadero: ese valor solo puede leerse cuando Android entrega una configuración. Tampoco identifica con certeza la causa interna del silencio. El contraste con la prueba fuera de llamada apunta a una restricción de captura asociada al estado de llamada, pero no demuestra que toda ruta acústica o todo dispositivo Android se comporte igual.
+
+No se cambió el código de captura ni se añadieron permisos. La siguiente etapa es evaluar por separado, de forma manual y consentida, si el micrófono puede captar acústicamente el sonido del altavoz; esto no daría acceso digital al canal remoto ni resolvería cómo transmitir la voz de Katya hacia la llamada.
 ## Decisión y siguiente paso
 
 - **SIM:** no implementar todavía auto-respuesta conversacional. La vía nativa pública no ofrece el audio bidireccional requerido a una app normal.
