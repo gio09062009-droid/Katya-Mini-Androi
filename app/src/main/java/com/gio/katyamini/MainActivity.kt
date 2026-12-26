@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
@@ -586,7 +587,7 @@ class MainActivity : ComponentActivity() {
                                     Text("Importar recuerdos antiguos")
                                 }
                             }
-                            LazyColumn {
+                            LazyColumn(modifier = Modifier.heightIn(max = 240.dp)) {
                                 items(memoryRecords, key = { it.id }) { record ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
