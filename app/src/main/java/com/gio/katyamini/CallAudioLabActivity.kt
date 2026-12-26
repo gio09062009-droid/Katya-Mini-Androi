@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 class CallAudioLabActivity : ComponentActivity() {
     private val status = mutableStateOf("Esta prueba usa tu micrófono durante 3 segundos y guarda el audio solo temporalmente en memoria.")
     @Volatile private var recordedSamples: ShortArray? = null
+    private val hasRecording = mutableStateOf(false)
     @Volatile private var isRecording = false
 
     private val microphonePermission = registerForActivityResult(
@@ -73,7 +74,7 @@ class CallAudioLabActivity : ComponentActivity() {
                     }
                     Button(
                         onClick = { playRecordedAudio() },
-                        enabled = recordedSamples != null && !isRecording,
+                        enabled = hasRecording.value && !isRecording,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Reproducir por el altavoz")
@@ -105,6 +106,7 @@ class CallAudioLabActivity : ComponentActivity() {
 
         isRecording = true
         recordedSamples = null
+        hasRecording.value = false
         status.value = "Hablá normalmente durante 3 segundos…"
         Thread({
             var recorder: AudioRecord? = null
@@ -130,6 +132,7 @@ class CallAudioLabActivity : ComponentActivity() {
                 recorder.stop()
                 recordedSamples = samples
                 runOnUiThread {
+                    hasRecording.value = true
                     status.value = "Prueba capturada. Tocá «Reproducir por el altavoz» para escucharla."
                 }
             } catch (error: Exception) {
