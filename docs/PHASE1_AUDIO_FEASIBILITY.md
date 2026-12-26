@@ -42,11 +42,11 @@ Inspección de la rama de trabajo:
 
 ## Prototipo local
 
-`CallAudioLabActivity.kt` permite grabar hasta 60 segundos del micrófono, detener manualmente, guardar un WAV en el directorio privado de la app, reproducirlo por bloques y detener la reproducción. La pantalla impide iniciar otra reproducción mientras una ya está activa y ofrece eliminar manualmente el archivo guardado. Al cerrar la actividad se solicitan la detención y liberación de los recursos de captura y reproducción. Esta grabación solo ocurre después de tocar el botón de grabación; no es automática ni captura llamadas. El archivo no se transmite ni se comparte. **No captura llamadas.**
+`CallAudioLabActivity.kt` permite grabar hasta 60 segundos del micrófono, detener manualmente, guardar un WAV en el directorio privado de la app, reproducirlo por bloques y detener la reproducción. La pantalla impide iniciar otra reproducción mientras una ya está activa y ofrece eliminar manualmente el archivo guardado con confirmación. Al cerrar la actividad se solicitan la detención y liberación de los recursos de captura y reproducción. Esta grabación solo ocurre después de tocar el botón de grabación; no es automática ni captura llamadas. El archivo no se transmite ni se comparte. **No captura llamadas.**
 
 ## Diagnóstico de captura informado por Android
 
-El medidor de 20 segundos muestra el nivel recibido por la sesión `AudioRecord` de Katya y, en Android 10 / API 29 o superior, la configuración que Android informa para esa misma sesión:
+El medidor de 20 segundos muestra el nivel recibido por la sesión `AudioRecord` de Katya (el porcentaje es una escala respecto al máximo digital, no un porcentaje de salud o sensibilidad del micrófono) y, en Android 10 / API 29 o superior, la configuración que Android informa para esa misma sesión:
 - `isClientSilenced()`: indica si el framework silencia el audio entregado a esta app por la política de captura concurrente.
 - `getAudioSource()`: muestra la fuente activa de la ruta de captura.
 - `getAudioDevice()`: muestra el tipo y nombre del dispositivo de entrada cuando Android lo informa.
