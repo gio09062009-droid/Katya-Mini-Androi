@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,6 +51,7 @@ class CallAudioLabActivity : ComponentActivity() {
     @Volatile private var meterStopRequested = false
     @Volatile private var recordedSamples: ShortArray? = null
     private val hasRecording = mutableStateOf(false)
+    private val confirmDeleteRecording = mutableStateOf(false)
     private val recordingState = mutableStateOf(false)
     @Volatile private var recordingInProgress = false
     @Volatile private var stopRequested = false
@@ -84,7 +86,7 @@ class CallAudioLabActivity : ComponentActivity() {
                     Button(onClick = { stopRecording() }, enabled = recordingState.value, modifier = Modifier.fillMaxWidth()) { Text("Detener y guardar grabación") }
                     Button(onClick = { playRecordedAudio() }, enabled = hasRecording.value && !recordingState.value && !meterRunning.value && !playbackState.value, modifier = Modifier.fillMaxWidth()) { Text("Reproducir audio guardado") }
                     Button(onClick = { stopPlayback() }, enabled = playbackState.value, modifier = Modifier.fillMaxWidth()) { Text("Detener reproducción") }
-                    Button(onClick = { deleteSavedRecording() }, enabled = hasRecording.value && !recordingState.value && !playbackState.value, modifier = Modifier.fillMaxWidth()) { Text("Eliminar grabación guardada") }
+                    Button(onClick = { confirmDeleteRecording.value = true }, enabled = hasRecording.value && !recordingState.value && !playbackState.value, modifier = Modifier.fillMaxWidth()) { Text("Eliminar grabación guardada") }
                     Text("Prueba de entrada del micrófono", color = Color(0xFFEDE5FF), style = MaterialTheme.typography.titleMedium)
                     Text("Medición de 20 segundos. No graba ni guarda voz: solo muestra el nivel que recibe el micrófono. Si probás durante una llamada, avisá a la otra persona y usá altavoz.", color = Color(0xFFD8CCF5))
                     Button(onClick = {
@@ -96,6 +98,22 @@ class CallAudioLabActivity : ComponentActivity() {
                     Text(meterConfigStatus.value, color = Color(0xFFD8CCF5))
                     Button(onClick = { finish() }, enabled = !recordingState.value && !meterRunning.value && !playbackState.value, modifier = Modifier.fillMaxWidth()) { Text("Volver a Katya Mini") }
                     Text(status.value, color = Color(0xFFBDA7F5))
+                    if (confirmDeleteRecording.value) {
+                        AlertDialog(
+                            onDismissRequest = { confirmDeleteRecording.value = false },
+                            title = { Text("Eliminar grabación") },
+                            text = { Text("¿Querés eliminar definitivamente el archivo de audio guardado en este teléfono?") },
+                            confirmButton = {
+                                Button(onClick = {
+                                    confirmDeleteRecording.value = false
+                                    deleteSavedRecording()
+                                }) { Text("Eliminar") }
+                            },
+                            dismissButton = {
+                                Button(onClick = { confirmDeleteRecording.value = false }) { Text("Cancelar") }
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -160,7 +178,7 @@ class CallAudioLabActivity : ComponentActivity() {
                     if (now - lastUpdateAt >= 200L) {
                         lastUpdateAt = now
                         val seconds = (elapsed / 1000L).toInt()
-                        val line = "Micrófono: " + String.format(java.util.Locale.US, "%.2f", percent) + "% · " + String.format(java.util.Locale.US, "%.1f", dbfs) + " dBFS · " + seconds + "/" + meterDurationSeconds + " s"
+                        val line = "Micrófono: " + String.format(java.util.Locale.US, "%.2f", percent) + "% de escala completa · " + String.format(java.util.Locale.US, "%.1f", dbfs) + " dBFS · " + seconds + "/" + meterDurationSeconds + " s"
                         runOnUiThread { meterStatus.value = line }
                     }
                 }
