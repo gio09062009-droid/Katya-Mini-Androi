@@ -14,12 +14,17 @@ import java.util.concurrent.ConcurrentHashMap
 class KatyaNotificationListener : NotificationListenerService() {
     companion object {
         const val ACTION_KATYA_NOTIFICATION = "com.gio.katyamini.NEW_NOTIFICATION"
+        const val ACTION_KATYA_WHATSAPP_CALL = "com.gio.katyamini.WHATSAPP_CALL"
         private const val TAG = "KatyaNotifications"
+        private const val WHATSAPP_PACKAGE = "com.whatsapp"
+        private const val WHATSAPP_BUSINESS_PACKAGE = "com.whatsapp.w4b"
     }
 
     private var tts: TextToSpeech? = null
     @Volatile private var ttsReady = false
     private val lastByPackage = ConcurrentHashMap<String, Long>()
+    private val lastCallAnnouncement = ConcurrentHashMap<String, Long>()
+    private val activeCallNotifications = ConcurrentHashMap<String, Long>()
 
     override fun onCreate() {
         super.onCreate()
@@ -40,6 +45,31 @@ class KatyaNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName == packageName) return
         val n = sbn.notification ?: return
+
+        // Detect WhatsApp call notifications without answering or capturing audio.
+        if (isWhatsAppPackage(sbn.packageName) && looksLikeWhatsAppCall(n)) {
+            val now = SystemClock.elapsedRealtime()
+            activeCallNotifications[sbn.key] = now
+            val previousCall = lastCallAnnouncement.put(sbn.packageName, now)
+            if (previousCall == null || now - previousCall > 15_000L) {
+                if (ttsReady) {
+                    tts?.speak(
+                        "Posible llamada de WhatsApp entrante. Revisá la pantalla para confirmar.",
+                        TextToSpeech.QUEUE_FLUSH,
+                        Bundle(),
+                        "katya-whatsapp-call-$now"
+                    )
+                }
+                sendBroadcast(
+                    android.content.Intent(ACTION_KATYA_WHATSAPP_CALL)
+                        .setPackage(packageName)
+                        .putExtra("status", "possible_incoming")
+                        .putExtra("source", "whatsapp")
+                )
+            }
+            return
+        }
+
         val ignoredFlags = Notification.FLAG_GROUP_SUMMARY or
             Notification.FLAG_ONGOING_EVENT or
             Notification.FLAG_FOREGROUND_SERVICE
@@ -78,12 +108,50 @@ class KatyaNotificationListener : NotificationListenerService() {
         )
     }
 
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        if (isWhatsAppPackage(sbn.packageName) && activeCallNotifications.remove(sbn.key) != null) {
+            sendBroadcast(
+                android.content.Intent(ACTION_KATYA_WHATSAPP_CALL)
+                    .setPackage(packageName)
+                    .putExtra("status", "notification_removed")
+                    .putExtra("source", "whatsapp")
+            )
+        }
+    }
+
+    private fun isWhatsAppPackage(packageName: String): Boolean =
+        packageName == WHATSAPP_PACKAGE || packageName == WHATSAPP_BUSINESS_PACKAGE
+
+    private fun looksLikeWhatsAppCall(notification: Notification): Boolean {
+        if (notification.category == Notification.CATEGORY_CALL) return true
+        val extras = notification.extras ?: return false
+        val template = extras.getString(Notification.EXTRA_TEMPLATE).orEmpty()
+        if (template.contains("CallStyle", ignoreCase = true)) return true
+
+        // Inspect only short call labels, never message previews or contact content.
+        val labels = listOf(
+            Notification.EXTRA_TITLE,
+            Notification.EXTRA_TEXT,
+            Notification.EXTRA_SUB_TEXT,
+            Notification.EXTRA_TITLE_BIG
+        ).mapNotNull { key -> extras.getCharSequence(key)?.toString() }
+        val callTerms = listOf(
+            "llamada entrante", "llamada de voz", "videollamada",
+            "incoming call", "voice call", "video call"
+        )
+        return labels.any { label ->
+            callTerms.any { term -> label.contains(term, ignoreCase = true) }
+        }
+    }
+
     override fun onDestroy() {
         ttsReady = false
         tts?.stop()
         tts?.shutdown()
         tts = null
         lastByPackage.clear()
+        lastCallAnnouncement.clear()
+        activeCallNotifications.clear()
         super.onDestroy()
     }
 }
