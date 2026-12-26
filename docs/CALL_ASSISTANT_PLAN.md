@@ -1,0 +1,42 @@
+# Katya Mini — Asistente de llamadas
+
+Estado: diseño técnico inicial. Esta rama no modifica `main` ni la rama de memoria compartida.
+
+## Objetivo del producto
+
+Katya puede atender llamadas entrantes cuando el usuario activa la función, identificarse claramente como una asistente de IA de Giovanni, conversar con la persona, resolver asuntos cotidianos dentro de límites configurables y tomar recados.
+
+Debe distinguir entre:
+- Información que puede comunicar sin consultar.
+- Decisiones sencillas previamente autorizadas (por ejemplo, proponer que vuelvan a llamar más tarde).
+- Compromisos, datos privados o decisiones importantes que requieren consultar a Giovanni.
+
+Katya no debe afirmar que es Giovanni ni ocultar que es una IA. Si se habilita transcripción o grabación, debe existir aviso y consentimiento adecuados; por defecto no se almacenará el contenido completo de llamadas.
+
+## Hallazgos de plataforma
+
+- Para gestionar llamadas celulares con la interfaz propia, Android requiere que la app solicite el rol de aplicación telefónica predeterminada y que implemente `InCallService`, además de las pantallas de llamada entrante y en curso.
+- Ser la app telefónica predeterminada permite gestionar la llamada, pero no concede acceso general al audio de ambos participantes.
+- Las fuentes de audio de llamada (`VOICE_CALL`, `VOICE_UPLINK`, `VOICE_DOWNLINK`) requieren `CAPTURE_AUDIO_OUTPUT`, un permiso reservado a componentes del sistema. Una app Android corriente no puede depender de él.
+- WhatsApp mantiene su propia integración de llamadas. No se debe asumir que `InCallService` puede contestar o procesar llamadas de WhatsApp; la automatización mediante accesibilidad sería frágil y no resuelve el acceso al audio.
+
+## Decisión técnica
+
+No implementar un botón que conteste automáticamente y luego simule que Katya puede escuchar y hablar por la llamada si Android no ofrece esa ruta de audio. Antes de activar auto-respuesta real, debe validarse una arquitectura que permita audio bidireccional de forma legítima y fiable.
+
+## Fases
+
+1. **Viabilidad de audio:** probar y documentar una ruta compatible para audio bidireccional en llamadas SIM; evaluar por separado una integración externa de telefonía y sus costes/disponibilidad en Paraguay. No contratar servicios ni introducir pagos.
+2. **Gestión SIM:** si la arquitectura elegida lo justifica, implementar solicitud opcional del rol de teléfono predeterminado, `InCallService`, notificaciones y UI de llamada; conservar la app telefónica actual del usuario si rechaza el rol.
+3. **Conversación:** conectar STT, motor de diálogo y TTS con límites de autonomía, identificación de IA, control de privacidad y manejo de errores.
+4. **WhatsApp:** investigar únicamente mecanismos oficialmente compatibles; no prometer control de llamadas de terceros.
+5. **Pruebas:** llamadas de prueba consentidas, sin grabación por defecto; verificar respuesta, audio en ambos sentidos, salida segura y desactivación inmediata.
+
+## Criterios de aceptación
+
+- La función está desactivada por defecto y se puede activar/desactivar manualmente.
+- Katya se identifica como IA al inicio de cada llamada.
+- Puede responder preguntas y tomar recados; las decisiones importantes se escalan a Giovanni.
+- No se almacena audio ni transcripción completa por defecto.
+- Si no hay audio bidireccional, Katya no contesta automáticamente ni presenta la función como operativa.
+- No se modifica `main` ni se fusiona esta rama sin autorización explícita.
