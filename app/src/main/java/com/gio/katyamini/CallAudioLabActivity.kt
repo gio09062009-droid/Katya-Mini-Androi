@@ -123,21 +123,14 @@ class CallAudioLabActivity : ComponentActivity() {
                     recordingCallback = callback
                     activeRecorder.registerAudioRecordingCallback(Executor { command -> runOnUiThread(command) }, callback)
                 } else {
-                                describeRecordingConfiguration(config)
-                            }
-                            runOnUiThread { meterConfigStatus.value = line }
-                        }
-                    }
-                    activeRecorder.registerAudioRecordingCallback(Executor { command -> runOnUiThread(command) }, recordingCallback)
-                } else {
                     runOnUiThread { meterConfigStatus.value = "Android no ofrece este diagnóstico detallado en esta versión." }
                 }
                 val chunk = ShortArray(512)
                 val startedAt = android.os.SystemClock.elapsedRealtime()
                 var lastUpdateAt = 0L
-                recorder.startRecording()
+                activeRecorder.startRecording()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val initialConfig = recorder.activeRecordingConfiguration
+                    val initialConfig = activeRecorder.activeRecordingConfiguration
                     runOnUiThread {
                         meterConfigStatus.value = if (initialConfig != null) describeRecordingConfiguration(initialConfig)
                         else "Android todavía no informó una configuración activa. Esperando cambios…"
@@ -146,7 +139,7 @@ class CallAudioLabActivity : ComponentActivity() {
                 while (!meterStopRequested) {
                     val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
                     if (elapsed >= meterDurationSeconds * 1000L) break
-                    val count = recorder.read(chunk, 0, chunk.size)
+                    val count = activeRecorder.read(chunk, 0, chunk.size)
                     if (count < 0) throw IllegalStateException("Error al leer el micrófono: " + count)
                     if (count == 0) continue
                     var sumSquares = 0.0
@@ -162,7 +155,7 @@ class CallAudioLabActivity : ComponentActivity() {
                         runOnUiThread { meterStatus.value = line }
                     }
                 }
-                try { recorder.stop() } catch (_: Exception) {}
+                try { activeRecorder.stop() } catch (_: Exception) {}
                 runOnUiThread { meterStatus.value = if (meterStopRequested) "Medición detenida. No se guardó ningún audio." else "Medición finalizada. No se guardó ningún audio." }
             } catch (error: Exception) {
                 runOnUiThread { meterStatus.value = "No se pudo medir el micrófono: " + (error.message ?: "error desconocido") }
@@ -175,35 +168,6 @@ class CallAudioLabActivity : ComponentActivity() {
                 runOnUiThread { meterRunning.value = false }
             }
         }, "katya-live-mic-meter").start()
-    }
-
-
-    private fun describeRecordingConfiguration(config: AudioRecordingConfiguration): String {
-        val silenced = if (config.isClientSilenced) "SÍ" else "NO"
-        val source = when (config.audioSource) {
-            MediaRecorder.AudioSource.MIC -> "MIC"
-            MediaRecorder.AudioSource.VOICE_RECOGNITION -> "VOICE_RECOGNITION"
-            MediaRecorder.AudioSource.VOICE_COMMUNICATION -> "VOICE_COMMUNICATION"
-            MediaRecorder.AudioSource.CAMCORDER -> "CAMCORDER"
-            MediaRecorder.AudioSource.UNPROCESSED -> "UNPROCESSED"
-            MediaRecorder.AudioSource.VOICE_CALL -> "VOICE_CALL"
-            MediaRecorder.AudioSource.VOICE_UPLINK -> "VOICE_UPLINK"
-            MediaRecorder.AudioSource.VOICE_DOWNLINK -> "VOICE_DOWNLINK"
-            else -> "código " + config.audioSource
-        }
-        val device = config.audioDevice
-        val deviceName = if (device == null) "no informado" else {
-            val kind = when (device.type) {
-                AudioDeviceInfo.TYPE_BUILTIN_MIC -> "micrófono integrado"
-                AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth"
-                AudioDeviceInfo.TYPE_WIRED_HEADSET -> "auriculares con cable"
-                AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET -> "USB"
-                else -> "tipo " + device.type
-            }
-            val product = device.productName?.toString()?.takeIf { it.isNotBlank() }
-            if (product == null) kind else "$kind ($product)"
-        }
-        return "Android · captura silenciada por política: $silenced · fuente activa: $source · entrada: $deviceName. Esto no identifica por sí solo una llamada ni da acceso al audio remoto."
     }
 
     private fun stopLiveMicMeter() { if (meterInProgress) { meterStopRequested = true; meterStatus.value = "Deteniendo medición…" } }
