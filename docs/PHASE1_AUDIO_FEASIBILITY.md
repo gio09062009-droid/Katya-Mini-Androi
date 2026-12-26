@@ -42,7 +42,7 @@ Inspección de la rama de trabajo:
 
 ## Prototipo local
 
-`CallAudioLabActivity.kt` permite grabar hasta 60 segundos del micrófono, detener manualmente, guardar un WAV en el directorio privado de la app y reproducirlo. Esta grabación solo ocurre después de tocar el botón de grabación; no es automática ni captura llamadas. El archivo no se transmite ni se comparte y se elimina al borrar los datos o desinstalar la app. **No captura llamadas.**
+`CallAudioLabActivity.kt` permite grabar hasta 60 segundos del micrófono, detener manualmente, guardar un WAV en el directorio privado de la app, reproducirlo por bloques y detener la reproducción. La pantalla impide iniciar otra reproducción mientras una ya está activa y ofrece eliminar manualmente el archivo guardado. Al cerrar la actividad se solicitan la detención y liberación de los recursos de captura y reproducción. Esta grabación solo ocurre después de tocar el botón de grabación; no es automática ni captura llamadas. El archivo no se transmite ni se comparte. **No captura llamadas.**
 
 ## Diagnóstico de captura informado por Android
 
