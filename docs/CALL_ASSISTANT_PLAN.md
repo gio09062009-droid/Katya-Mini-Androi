@@ -35,7 +35,7 @@ No implementar un botón que conteste automáticamente y luego simule que Katya 
 ## Fases
 
 1. **Viabilidad de audio:** investigación documental inicial completada en `docs/PHASE1_AUDIO_FEASIBILITY.md`. La documentación pública no ofrece a una app normal acceso fiable al audio de ambos lados de llamadas SIM; WhatsApp tampoco documenta una API general de llamadas para terceros. No implementar auto-respuesta conversacional hasta validar una ruta real. No contratar servicios ni introducir pagos.
-2. **Prueba de audio local:** prototipo aislado y manual para validar micrófono/altavoz del dispositivo con audio de prueba local, sin llamadas reales, sin auto-respuesta y sin guardar audio. Solo después decidir si vale la pena un ensayo consentido.
+2. **Prueba de audio local:** prototipo manual añadido en `CallAudioLabActivity.kt` y accesible desde el botón «Diagnóstico de audio». Captura tres segundos en memoria y reproduce localmente; falta compilar, instalar y probar físicamente en el A05. No realiza llamadas ni valida audio de llamadas.
 3. **Gestión SIM:** solo si una ruta bidireccional viable queda demostrada, evaluar solicitud opcional del rol de teléfono predeterminado, `InCallService`, notificaciones y UI de llamada; conservar la app telefónica actual del usuario si rechaza el rol.
 4. **Conversación:** conectar STT, motor de diálogo y TTS con límites de autonomía, identificación de IA, control de privacidad y manejo de errores.
 5. **WhatsApp:** investigar únicamente mecanismos oficialmente compatibles; no prometer control de llamadas de terceros.
