@@ -27,8 +27,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,6 +51,14 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private val pairingStatus = mutableStateOf("Dispositivo todavía no vinculado")
+    private lateinit var memoryRepository: MemoryRepository
+    private val memoryDialogVisible = mutableStateOf(false)
+    private val memoryCode = mutableStateOf("")
+    private val memoryDraft = mutableStateOf("")
+    private val memoryStatus = mutableStateOf("Vinculá Katya Mini con el código generado desde Katya Web.")
+    private val memoryRecords = mutableStateOf<List<MemoryRecord>>(emptyList())
+    private val memoryBusy = mutableStateOf(false)
+    private val memoryLegacyCount = mutableStateOf(0)
     companion object {
         @Volatile var isVisible: Boolean = false
             private set
@@ -91,6 +105,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingFloatingAction = intent?.getStringExtra(EXTRA_FLOATING_ACTION)
+        memoryRepository = MemoryRepository(this)
         ContextCompat.registerReceiver(
             this,
             notificationReceiver,
@@ -125,7 +140,24 @@ class MainActivity : ComponentActivity() {
                     onOpenNotificationSettings = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
                     onPairDevice = { pairDevice() },
                     onOpenAccessibilitySettings = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                    pairingStatus = pairingStatus.value
+                    pairingStatus = pairingStatus.value,
+                    memoryDialogVisible = memoryDialogVisible.value,
+                    memoryLinked = memoryRepository.hasLinkedSession(),
+                    memoryCode = memoryCode.value,
+                    memoryDraft = memoryDraft.value,
+                    memoryStatus = memoryStatus.value,
+                    memoryRecords = memoryRecords.value,
+                    memoryBusy = memoryBusy.value,
+                    memoryLegacyCount = memoryLegacyCount.value,
+                    onOpenMemory = { memoryDialogVisible.value = true; if (memoryRepository.hasLinkedSession()) loadSharedMemories() },
+                    onCloseMemory = { memoryDialogVisible.value = false },
+                    onMemoryCodeChange = { memoryCode.value = it },
+                    onMemoryDraftChange = { memoryDraft.value = it },
+                    onClaimMemoryPairing = { claimMemoryPairing() },
+                    onLoadMemories = { loadSharedMemories() },
+                    onSaveMemory = { saveSharedMemory() },
+                    onDeleteMemory = { deleteSharedMemory(it) },
+                    onImportLegacyMemories = { importLegacyMemories() }
                 )
             }
         }
@@ -181,6 +213,120 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread { pairingStatus.value = "No se pudo vincular: $message" }
             }
         }, "katya-brain-pairing").start()
+    }
+
+    private fun loadSharedMemories() {
+        if (!memoryRepository.hasLinkedSession()) {
+            memoryStatus.value = "Primero vinculá este teléfono con el código de Katya Web."
+            return
+        }
+        memoryBusy.value = true
+        Thread({
+            try {
+                val records = memoryRepository.loadMemories()
+                runOnUiThread {
+                    memoryRecords.value = records
+                    memoryStatus.value = "Recuerdos sincronizados: ${records.size}."
+                    memoryBusy.value = false
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    memoryStatus.value = error.message ?: "No se pudieron cargar los recuerdos."
+                    memoryBusy.value = false
+                }
+            }
+        }, "katya-memory-load").start()
+    }
+
+    private fun claimMemoryPairing() {
+        val code = memoryCode.value.trim()
+        if (code.isEmpty()) {
+            memoryStatus.value = "Pegá primero el código generado desde Katya Web."
+            return
+        }
+        memoryBusy.value = true
+        Thread({
+            try {
+                val legacyCount = memoryRepository.claimPairingCode(code)
+                val records = memoryRepository.loadMemories()
+                runOnUiThread {
+                    memoryCode.value = ""
+                    memoryRecords.value = records
+                    memoryLegacyCount.value = legacyCount
+                    memoryStatus.value = if (legacyCount > 0) {
+                        "Teléfono vinculado. Hay $legacyCount recuerdos antiguos; se importan solo si tocás Importar."
+                    } else {
+                        "Teléfono vinculado. Recuerdos compartidos listos."
+                    }
+                    memoryBusy.value = false
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    memoryStatus.value = error.message ?: "No se pudo vincular el teléfono."
+                    memoryBusy.value = false
+                }
+            }
+        }, "katya-memory-pair").start()
+    }
+
+    private fun saveSharedMemory() {
+        val content = memoryDraft.value
+        memoryBusy.value = true
+        Thread({
+            try {
+                val records = memoryRepository.saveMemory(content)
+                runOnUiThread {
+                    memoryRecords.value = records
+                    memoryDraft.value = ""
+                    memoryStatus.value = "Recuerdo guardado y sincronizado."
+                    memoryBusy.value = false
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    memoryStatus.value = error.message ?: "No se pudo guardar el recuerdo."
+                    memoryBusy.value = false
+                }
+            }
+        }, "katya-memory-save").start()
+    }
+
+    private fun deleteSharedMemory(memoryId: String) {
+        memoryBusy.value = true
+        Thread({
+            try {
+                val records = memoryRepository.deleteMemory(memoryId)
+                runOnUiThread {
+                    memoryRecords.value = records
+                    memoryStatus.value = "Recuerdo eliminado."
+                    memoryBusy.value = false
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    memoryStatus.value = error.message ?: "No se pudo eliminar el recuerdo."
+                    memoryBusy.value = false
+                }
+            }
+        }, "katya-memory-delete").start()
+    }
+
+    private fun importLegacyMemories() {
+        memoryBusy.value = true
+        Thread({
+            try {
+                val records = memoryRepository.migrateLegacyMemories()
+                runOnUiThread {
+                    memoryRecords.value = records
+                    memoryLegacyCount.value = 0
+                    memoryStatus.value = "Importación terminada. Recuerdos disponibles: ${records.size}."
+                    memoryBusy.value = false
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    memoryStatus.value = error.message ?: "No se pudieron importar los recuerdos antiguos."
+                    memoryBusy.value = false
+                }
+            }
+        }, "katya-memory-import").start()
     }
 
     private fun startFloatingKatya() {
@@ -274,7 +420,24 @@ class MainActivity : ComponentActivity() {
         onOpenNotificationSettings: () -> Unit,
         onPairDevice: () -> Unit,
         onOpenAccessibilitySettings: () -> Unit,
-        pairingStatus: String
+        pairingStatus: String,
+        memoryDialogVisible: Boolean,
+        memoryLinked: Boolean,
+        memoryCode: String,
+        memoryDraft: String,
+        memoryStatus: String,
+        memoryRecords: List<MemoryRecord>,
+        memoryBusy: Boolean,
+        memoryLegacyCount: Int,
+        onOpenMemory: () -> Unit,
+        onCloseMemory: () -> Unit,
+        onMemoryCodeChange: (String) -> Unit,
+        onMemoryDraftChange: (String) -> Unit,
+        onClaimMemoryPairing: () -> Unit,
+        onLoadMemories: () -> Unit,
+        onSaveMemory: () -> Unit,
+        onDeleteMemory: (String) -> Unit,
+        onImportLegacyMemories: () -> Unit
     ) {
         Column(
             modifier = Modifier
@@ -323,6 +486,14 @@ class MainActivity : ComponentActivity() {
                 color = androidx.compose.ui.graphics.Color(0xFFD8CCF5),
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
             )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(onClick = onOpenMemory) {
+                    Text("Recuerdos compartidos")
+                }
+            }
             AndroidView(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -373,6 +544,69 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 update = { onWebViewCreated(it) }
+            )
+        }
+        if (memoryDialogVisible) {
+            AlertDialog(
+                onDismissRequest = onCloseMemory,
+                title = { Text("Memoria compartida de Katya") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(memoryStatus)
+                        if (!memoryLinked) {
+                            OutlinedTextField(
+                                value = memoryCode,
+                                onValueChange = onMemoryCodeChange,
+                                label = { Text("Código de Katya Web") },
+                                singleLine = true,
+                                enabled = !memoryBusy
+                            )
+                            Button(
+                                onClick = onClaimMemoryPairing,
+                                enabled = !memoryBusy && memoryCode.isNotBlank()
+                            ) { Text("Vincular este teléfono") }
+                        } else {
+                            OutlinedTextField(
+                                value = memoryDraft,
+                                onValueChange = onMemoryDraftChange,
+                                label = { Text("Nuevo recuerdo") },
+                                enabled = !memoryBusy
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = onSaveMemory,
+                                    enabled = !memoryBusy && memoryDraft.isNotBlank()
+                                ) { Text("Guardar") }
+                                TextButton(onClick = onLoadMemories, enabled = !memoryBusy) {
+                                    Text("Actualizar")
+                                }
+                            }
+                            if (memoryLegacyCount > 0) {
+                                Text("Se encontraron $memoryLegacyCount recuerdos antiguos. No se importarán sin tu confirmación.")
+                                TextButton(onClick = onImportLegacyMemories, enabled = !memoryBusy) {
+                                    Text("Importar recuerdos antiguos")
+                                }
+                            }
+                            LazyColumn(modifier = Modifier.heightIn(max = 240.dp)) {
+                                items(memoryRecords, key = { it.id }) { record ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(record.content, modifier = Modifier.weight(1f))
+                                        TextButton(
+                                            onClick = { onDeleteMemory(record.id) },
+                                            enabled = !memoryBusy
+                                        ) { Text("Eliminar") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = onCloseMemory) { Text("Cerrar") }
+                }
             )
         }
     }
