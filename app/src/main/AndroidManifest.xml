@@ -23,6 +23,10 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
         <activity
+            android:name=".CallAudioLabActivity"
+            android:exported="false"
+            android:label="Diagnóstico de audio" />
+        <activity
             android:name=".KatyaVoiceCaptureActivity"
             android:exported="false"
             android:excludeFromRecents="true"
