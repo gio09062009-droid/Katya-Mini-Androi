@@ -26,6 +26,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 import java.text.Normalizer
+import java.util.concurrent.atomic.AtomicReference
 
 class KatyaKeyboardAccessibilityService : AccessibilityService() {
     @Volatile private var callProbeRunning = false
@@ -325,17 +326,32 @@ class KatyaKeyboardAccessibilityService : AccessibilityService() {
                 if (recorder.state != AudioRecord.STATE_INITIALIZED) {
                     throw IllegalStateException("AudioRecord no pudo inicializarse.")
                 }
+                // Keep Android's capture-policy report separate from the changing level meter.
+                // Previously each meter update overwrote the silencing status in the UI.
+                val captureStatus = AtomicReference(
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q)
+                        "Android todavía no informó la configuración de captura."
+                    else
+                        "Android no ofrece el estado detallado de captura en esta versión."
+                )
+                val levelStatus = AtomicReference("Nivel recibido: esperando muestras…")
+                fun publishAudioStatus() {
+                    listener(captureStatus.get() + " · " + levelStatus.get(), true)
+                }
+
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
                     val sessionId = recorder.audioSessionId
                     val callback = object : AudioManager.AudioRecordingCallback() {
                         override fun onRecordingConfigChanged(configs: MutableList<android.media.AudioRecordingConfiguration>) {
                             val config = configs.firstOrNull { it.clientAudioSessionId == sessionId }
-                            val line = if (config == null) {
-                                "Android no muestra la sesión de captura activa."
-                            } else {
-                                "Android silencia esta captura: " + if (config.isClientSilenced) "SÍ" else "NO"
-                            }
-                            listener("Estado de audio: " + line, true)
+                            captureStatus.set(
+                                if (config == null) {
+                                    "Android no muestra la sesión de captura de Katya (sesión $sessionId)."
+                                } else {
+                                    describeCallProbeConfiguration(config)
+                                }
+                            )
+                            publishAudioStatus()
                         }
                     }
                     recordingCallback = callback
@@ -343,17 +359,17 @@ class KatyaKeyboardAccessibilityService : AccessibilityService() {
                 }
                 recorder.startRecording()
 
-                val configLine = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
                     val config = try { recorder.activeRecordingConfiguration } catch (_: Exception) { null }
-                    if (config == null) {
-                        "Android no expone la configuración de esta sesión."
-                    } else {
-                        "Android informa captura silenciada: " + if (config.isClientSilenced) "SÍ" else "NO"
-                    }
-                } else {
-                    "El detalle de captura no está disponible en esta versión de Android."
+                    captureStatus.set(
+                        if (config == null) {
+                            "Android no expone la configuración activa de Katya (sesión ${recorder.audioSessionId})."
+                        } else {
+                            describeCallProbeConfiguration(config)
+                        }
+                    )
                 }
-                listener("Captura activa. " + configLine, true)
+                publishAudioStatus()
 
                 val chunk = ShortArray(1024)
                 val startedAt = SystemClock.elapsedRealtime()
@@ -379,12 +395,12 @@ class KatyaKeyboardAccessibilityService : AccessibilityService() {
                     if (now - lastUpdateAt >= 300L) {
                         lastUpdateAt = now
                         val seconds = (elapsed / 1000L).toInt()
-                        listener(
+                        levelStatus.set(
                             "Nivel recibido: " + String.format(java.util.Locale.US, "%.2f", percent) +
                                 "% · " + String.format(java.util.Locale.US, "%.1f", dbfs) +
-                                " dBFS · " + seconds + "/20 s. Solo mide nivel; no identifica quién habla.",
-                            true
+                                " dBFS · " + seconds + "/20 s"
                         )
+                        publishAudioStatus()
                     }
                 }
                 listener(
@@ -409,6 +425,36 @@ class KatyaKeyboardAccessibilityService : AccessibilityService() {
             }
         }, "katya-call-mic-probe").start()
         return true
+    }
+
+    /** Returns only public Android capture metadata; no audio samples are retained. */
+    @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.Q)
+    private fun describeCallProbeConfiguration(
+        config: android.media.AudioRecordingConfiguration
+    ): String {
+        val silenced = if (config.isClientSilenced) "SÍ" else "NO"
+        val source = when (config.audioSource) {
+            MediaRecorder.AudioSource.MIC -> "MIC"
+            MediaRecorder.AudioSource.VOICE_RECOGNITION -> "VOICE_RECOGNITION"
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION -> "VOICE_COMMUNICATION"
+            MediaRecorder.AudioSource.CAMCORDER -> "CAMCORDER"
+            MediaRecorder.AudioSource.UNPROCESSED -> "UNPROCESSED"
+            else -> "fuente ${config.audioSource}"
+        }
+        val device = config.audioDevice
+        val input = if (device == null) "entrada no informada" else {
+            val kind = when (device.type) {
+                android.media.AudioDeviceInfo.TYPE_BUILTIN_MIC -> "micrófono integrado"
+                android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth"
+                android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET -> "auriculares con cable"
+                android.media.AudioDeviceInfo.TYPE_USB_DEVICE,
+                android.media.AudioDeviceInfo.TYPE_USB_HEADSET -> "USB"
+                else -> "dispositivo tipo ${device.type}"
+            }
+            val name = device.productName?.toString()?.takeIf { it.isNotBlank() }
+            if (name == null) kind else "$kind ($name)"
+        }
+        return "Android · captura silenciada por política: $silenced · fuente: $source · entrada: $input"
     }
 
     private fun stopCallAudioProbeInternal() {
