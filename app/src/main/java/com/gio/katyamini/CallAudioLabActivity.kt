@@ -109,12 +109,20 @@ class CallAudioLabActivity : ComponentActivity() {
                 val activeRecorder = recorder
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val sessionId = activeRecorder.audioSessionId
-                    recordingCallback = object : AudioManager.AudioRecordingCallback() {
+                    val callback = object : AudioManager.AudioRecordingCallback() {
                         override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>) {
                             val config = configs.firstOrNull { it.clientAudioSessionId == sessionId }
                             val line = if (config == null) {
                                 "Android: no informó una configuración activa para el micrófono de Katya."
                             } else {
+                                describeRecordingConfiguration(config)
+                            }
+                            runOnUiThread { meterConfigStatus.value = line }
+                        }
+                    }
+                    recordingCallback = callback
+                    activeRecorder.registerAudioRecordingCallback(Executor { command -> runOnUiThread(command) }, callback)
+                } else {
                                 describeRecordingConfiguration(config)
                             }
                             runOnUiThread { meterConfigStatus.value = line }
@@ -170,7 +178,6 @@ class CallAudioLabActivity : ComponentActivity() {
     }
 
 
-    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
     private fun describeRecordingConfiguration(config: AudioRecordingConfiguration): String {
         val silenced = if (config.isClientSilenced) "SÍ" else "NO"
         val source = when (config.audioSource) {
