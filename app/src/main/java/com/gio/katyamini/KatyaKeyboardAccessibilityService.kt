@@ -233,8 +233,8 @@ class KatyaKeyboardAccessibilityService : AccessibilityService() {
         callProbeRunning = true
         callProbeStopRequested = false
         callProbeListener = listener
-        listener("Prueba iniciada · modo Android: " +
-            if (mode == AudioManager.MODE_IN_CALL) "IN_CALL" else "IN_COMMUNICATION" +
+        val modeLabel = if (mode == AudioManager.MODE_IN_CALL) "IN_CALL" else "IN_COMMUNICATION"
+        listener("Prueba iniciada · modo Android: " + modeLabel +
             " · fuente: VOICE_RECOGNITION · sin grabar ni guardar audio.", true)
 
         Thread({
