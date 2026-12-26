@@ -146,7 +146,10 @@ class CallAudioLabActivity : ComponentActivity() {
                     val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
                     if (elapsed >= meterDurationSeconds * 1000L) break
                     val count = activeRecorder.read(chunk, 0, chunk.size)
-                    if (count < 0) throw IllegalStateException("Error al leer el micrófono: " + count)
+                    if (count < 0) {
+                        if (meterStopRequested) break
+                        throw IllegalStateException("Error al leer el micrófono: " + count)
+                    }
                     if (count == 0) continue
                     var sumSquares = 0.0
                     for (i in 0 until count) { val sample = chunk[i].toDouble(); sumSquares += sample * sample }
