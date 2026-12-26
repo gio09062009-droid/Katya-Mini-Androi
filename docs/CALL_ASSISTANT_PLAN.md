@@ -28,9 +28,11 @@ Cuando Giovanni dé una instrucción como «Katya, llamá a papá y avisale que 
 ## Hallazgos de plataforma
 
 - Para gestionar llamadas celulares con la interfaz propia, Android requiere que la app solicite el rol de aplicación telefónica predeterminada y que implemente `InCallService`, además de las pantallas de llamada entrante y en curso.
-- Ser la app telefónica predeterminada permite gestionar la llamada, pero no concede acceso general al audio de ambos participantes.
-- Las fuentes de audio de llamada (`VOICE_CALL`, `VOICE_UPLINK`, `VOICE_DOWNLINK`) requieren `CAPTURE_AUDIO_OUTPUT`, un permiso reservado a componentes del sistema. Una app Android corriente no puede depender de él.
-- WhatsApp mantiene su propia integración de llamadas. No se debe asumir que `InCallService` puede contestar o procesar llamadas de WhatsApp; la automatización mediante accesibilidad sería frágil y no resuelve el acceso al audio.
+- Ser la app telefónica predeterminada permite gestionar la llamada, pero no concede acceso general al audio digital de ambos participantes.
+- Android contempla excepciones de captura de entrada para servicios de accesibilidad en determinadas condiciones durante una llamada. Esto no debe confundirse con acceso directo al canal remoto digital ni con permiso para capturar `VOICE_CALL`, `VOICE_UPLINK` o `VOICE_DOWNLINK`.
+- Las fuentes digitales de audio de llamada requieren `CAPTURE_AUDIO_OUTPUT`, un permiso reservado a componentes privilegiados del sistema. Una app Android corriente no puede depender de él.
+- Reproducir TTS por el altavoz del teléfono no garantiza que la voz se inyecte en el canal telefónico.
+- WhatsApp mantiene su propia integración de llamadas. No se debe asumir que `InCallService` puede contestar o procesar llamadas de WhatsApp; la automatización mediante accesibilidad sería frágil y no resuelve por sí sola el acceso al audio remoto.
 
 ## Decisión técnica
 
@@ -38,12 +40,13 @@ No implementar un botón que conteste automáticamente y luego simule que Katya 
 
 ## Fases
 
-1. **Viabilidad de audio:** investigación documental inicial completada en `docs/PHASE1_AUDIO_FEASIBILITY.md`. La documentación pública no ofrece a una app normal acceso fiable al audio de ambos lados de llamadas SIM; WhatsApp tampoco documenta una API general de llamadas para terceros. No implementar auto-respuesta conversacional hasta validar una ruta real. No contratar servicios ni introducir pagos.
-2. **Prueba de audio local:** prototipo manual en `CallAudioLabActivity.kt`, accesible desde «Diagnóstico de audio». Graba hasta 60 segundos, permite detener antes, guarda automáticamente un WAV en el almacenamiento privado de la app y permite reproducir la grabación incluso al volver a abrir el diagnóstico. El archivo no se transmite a Internet. Esta prueba solo comprueba micrófono y altavoz normales; no valida el audio de llamadas. Pendiente de compilación, instalación y prueba física en el A05.
-3. **Gestión SIM:** solo si una ruta bidireccional viable queda demostrada, evaluar solicitud opcional del rol de teléfono predeterminado, `InCallService`, notificaciones y UI de llamada; conservar la app telefónica actual del usuario si rechaza el rol.
-4. **Conversación:** conectar STT, motor de diálogo y TTS con límites de autonomía, identificación de IA, control de privacidad y manejo de errores.
-5. **WhatsApp:** investigar únicamente mecanismos oficialmente compatibles; no prometer control de llamadas de terceros.
-6. **Pruebas:** llamadas de prueba consentidas, sin grabación por defecto; verificar respuesta, audio en ambos sentidos, salida segura y desactivación inmediata.
+1. **Viabilidad de audio:** investigación documental inicial completada en `docs/PHASE1_AUDIO_FEASIBILITY.md`. La documentación pública no ofrece a una app normal acceso fiable al audio digital de ambos lados de llamadas SIM; WhatsApp tampoco documenta una API general de llamadas para terceros. La investigación también distingue la captura de micrófono por accesibilidad del acceso al canal remoto digital.
+2. **Prueba de audio local:** prototipo manual en `CallAudioLabActivity.kt`, accesible desde «Diagnóstico de audio». Graba hasta 60 segundos, permite detener antes, guarda automáticamente un WAV en el almacenamiento privado de la app y permite reproducir la grabación incluso al volver a abrir el diagnóstico. El usuario ya confirmó que la grabación y reproducción se oyen correctamente en el Galaxy A05. El archivo no se transmite a Internet. Esta prueba valida micrófono y altavoz normales; no valida el audio de llamadas.
+3. **Viabilidad de puente acústico:** siguiente investigación, todavía no implementada. Evaluar si el micrófono puede captar de forma inteligible la voz remota que sale por el altavoz durante una llamada consentida. No grabar ni almacenar la llamada. Aun si funciona, queda por resolver cómo enviar la voz de Katya al canal telefónico. No habilitar auto-respuesta ni pedir el rol de teléfono predeterminado para esta fase.
+4. **Gestión SIM:** solo si una ruta bidireccional viable queda demostrada, evaluar solicitud opcional del rol de teléfono predeterminado, `InCallService`, notificaciones y UI de llamada; conservar la app telefónica actual del usuario si rechaza el rol.
+5. **Conversación:** conectar STT, motor de diálogo y TTS con límites de autonomía, identificación de IA, control de privacidad y manejo de errores.
+6. **WhatsApp:** investigar únicamente mecanismos oficialmente compatibles; no prometer control de llamadas de terceros.
+7. **Pruebas:** llamadas de prueba consentidas, sin grabación por defecto; verificar respuesta, audio en ambos sentidos, salida segura y desactivación inmediata.
 
 ## Criterios de aceptación
 
