@@ -1,16 +1,104 @@
 package com.gio.katyamini
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.SystemClock
+import kotlin.math.log10
+import kotlin.math.sqrt
+
 import android.accessibilityservice.AccessibilityService
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.graphics.Rect
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.TextView
 import java.text.Normalizer
+import java.util.concurrent.atomic.AtomicReference
 
 class KatyaKeyboardAccessibilityService : AccessibilityService() {
+    @Volatile private var callProbeRunning = false
+    @Volatile private var callProbeStopRequested = false
+    @Volatile private var callProbeRecorder: AudioRecord? = null
+    @Volatile private var callProbeListener: ((String, Boolean) -> Unit)? = null
+    @Volatile private var callProbeOverlay: TextView? = null
+
+    /** A real AccessibilityService window, not an ordinary app overlay. */
+    private fun showCallProbeOverlay(): Boolean {
+        if (Looper.myLooper() != Looper.getMainLooper()) return false
+        if (callProbeOverlay != null) return true
+        return try {
+            val density = resources.displayMetrics.density
+            val banner = TextView(this).apply {
+                text = "KATYA · PRUEBA DE MICRÓFONO · TOCÁ PARA DETENER"
+                setTextColor(Color.WHITE)
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setPadding((14 * density).toInt(), (10 * density).toInt(), (14 * density).toInt(), (10 * density).toInt())
+                background = GradientDrawable().apply {
+                    setColor(0xEE21183A.toInt())
+                    cornerRadius = 14 * density
+                    setStroke((1 * density).toInt(), 0xFFBDA7F5.toInt())
+                }
+                isClickable = true
+                isFocusable = false
+                setOnClickListener { stopCallAudioProbeInternal() }
+                contentDescription = "Prueba de micrófono de Katya activa. Tocá para detener."
+            }
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = (24 * density).toInt()
+            }
+            (getSystemService(WINDOW_SERVICE) as WindowManager).addView(banner, params)
+            callProbeOverlay = banner
+            true
+        } catch (_: Exception) {
+            callProbeOverlay = null
+            false
+        }
+    }
+
+    private fun removeCallProbeOverlay() {
+        val remove = Runnable {
+            val banner = callProbeOverlay
+            callProbeOverlay = null
+            if (banner != null) {
+                try { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(banner) } catch (_: Exception) {}
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) remove.run()
+        else Handler(Looper.getMainLooper()).post(remove)
+    }
     companion object {
         @Volatile private var activeInstance: KatyaKeyboardAccessibilityService? = null
+
+        /** Starts a temporary, user-initiated mic-level probe from the accessibility service. */
+        fun startCallAudioProbe(listener: (String, Boolean) -> Unit): Boolean =
+            activeInstance?.startCallAudioProbeInternal(listener) ?: false
+
+        fun stopCallAudioProbe() {
+            activeInstance?.stopCallAudioProbeInternal()
+        }
 
         fun performDeviceAction(action: Int): Boolean =
             activeInstance?.performGlobalAction(action) == true
@@ -177,9 +265,210 @@ class KatyaKeyboardAccessibilityService : AccessibilityService() {
         return blocked.any { normalized.contains(it) }
     }
 
+    /**
+     * Measures microphone level only while a call audio mode is active.
+     * Uses VOICE_RECOGNITION from this AccessibilityService, stores/transmits no samples,
+     * and never accesses the digital call uplink/downlink.
+     */
+    private fun startCallAudioProbeInternal(listener: (String, Boolean) -> Unit): Boolean {
+        if (callProbeRunning) {
+            listener("La prueba de llamada ya está activa.", true)
+            return false
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            listener("Falta el permiso de micrófono para esta prueba.", false)
+            return false
+        }
+        val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+        val mode = audioManager.mode
+        if (mode != AudioManager.MODE_IN_CALL && mode != AudioManager.MODE_IN_COMMUNICATION) {
+            listener("Android todavía no informa una llamada activa. Iniciá la llamada y volvé a intentar.", false)
+            return false
+        }
+        val sampleRate = 48000
+        val minBuffer = AudioRecord.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        )
+        if (minBuffer <= 0) {
+            listener("El teléfono no pudo preparar la captura de voz.", false)
+            return false
+        }
+
+        if (!showCallProbeOverlay()) {
+            listener("Android no permitió mostrar la interfaz de Accesibilidad necesaria para esta prueba. No iniciaré una captura sin ese indicador.", false)
+            return false
+        }
+
+        callProbeRunning = true
+        callProbeStopRequested = false
+        callProbeListener = listener
+        val modeLabel = if (mode == AudioManager.MODE_IN_CALL) "IN_CALL" else "IN_COMMUNICATION"
+        listener("Prueba iniciada · modo Android: " + modeLabel +
+            " · fuente: VOICE_RECOGNITION · sin grabar ni guardar audio.", true)
+
+        Thread({
+            var recorder: AudioRecord? = null
+            var recordingCallback: AudioManager.AudioRecordingCallback? = null
+            try {
+                val format = AudioFormat.Builder()
+                    .setSampleRate(sampleRate)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                    .build()
+                recorder = AudioRecord.Builder()
+                    .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+                    .setAudioFormat(format)
+                    .setBufferSizeInBytes(maxOf(minBuffer * 2, sampleRate / 2))
+                    .build()
+                callProbeRecorder = recorder
+                if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                    throw IllegalStateException("AudioRecord no pudo inicializarse.")
+                }
+                // Keep Android's capture-policy report separate from the changing level meter.
+                // Previously each meter update overwrote the silencing status in the UI.
+                val captureStatus = AtomicReference(
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q)
+                        "Android todavía no informó la configuración de captura."
+                    else
+                        "Android no ofrece el estado detallado de captura en esta versión."
+                )
+                val levelStatus = AtomicReference("Nivel recibido: esperando muestras…")
+                fun publishAudioStatus() {
+                    listener(captureStatus.get() + " · " + levelStatus.get(), true)
+                }
+
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    val sessionId = recorder.audioSessionId
+                    val callback = object : AudioManager.AudioRecordingCallback() {
+                        override fun onRecordingConfigChanged(configs: MutableList<android.media.AudioRecordingConfiguration>) {
+                            val config = configs.firstOrNull { it.clientAudioSessionId == sessionId }
+                            captureStatus.set(
+                                if (config == null) {
+                                    "Android no muestra la sesión de captura de Katya (sesión $sessionId)."
+                                } else {
+                                    describeCallProbeConfiguration(config)
+                                }
+                            )
+                            publishAudioStatus()
+                        }
+                    }
+                    recordingCallback = callback
+                    audioManager.registerAudioRecordingCallback(callback, Handler(Looper.getMainLooper()))
+                }
+                recorder.startRecording()
+
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    val config = try { recorder.activeRecordingConfiguration } catch (_: Exception) { null }
+                    captureStatus.set(
+                        if (config == null) {
+                            "Android no expone la configuración activa de Katya (sesión ${recorder.audioSessionId})."
+                        } else {
+                            describeCallProbeConfiguration(config)
+                        }
+                    )
+                }
+                publishAudioStatus()
+
+                val chunk = ShortArray(1024)
+                val startedAt = SystemClock.elapsedRealtime()
+                var lastUpdateAt = 0L
+                while (!callProbeStopRequested) {
+                    val elapsed = SystemClock.elapsedRealtime() - startedAt
+                    if (elapsed >= 20000L) break
+                    val count = recorder.read(chunk, 0, chunk.size)
+                    if (count < 0) {
+                        if (callProbeStopRequested) break
+                        throw IllegalStateException("Error de captura: " + count)
+                    }
+                    if (count == 0) continue
+                    var sumSquares = 0.0
+                    for (i in 0 until count) {
+                        val sample = chunk[i].toDouble()
+                        sumSquares += sample * sample
+                    }
+                    val rms = sqrt(sumSquares / count)
+                    val percent = (rms / 32768.0 * 100.0).coerceIn(0.0, 100.0)
+                    val dbfs = if (rms > 0.0) 20.0 * log10(rms / 32768.0) else -120.0
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastUpdateAt >= 300L) {
+                        lastUpdateAt = now
+                        val seconds = (elapsed / 1000L).toInt()
+                        levelStatus.set(
+                            "Nivel recibido: " + String.format(java.util.Locale.US, "%.2f", percent) +
+                                "% · " + String.format(java.util.Locale.US, "%.1f", dbfs) +
+                                " dBFS · " + seconds + "/20 s"
+                        )
+                        publishAudioStatus()
+                    }
+                }
+                listener(
+                    if (callProbeStopRequested) "Prueba detenida. No se guardó ningún audio."
+                    else "Prueba finalizada. No se guardó ningún audio.",
+                    false
+                )
+            } catch (error: Exception) {
+                listener("No se pudo probar el audio de llamada: " +
+                    (error.message ?: "error desconocido") + ". No se guardó ningún audio.", false)
+            } finally {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q && recordingCallback != null) {
+                    try { audioManager.unregisterAudioRecordingCallback(recordingCallback) } catch (_: Exception) {}
+                }
+                try { recorder?.stop() } catch (_: Exception) {}
+                try { recorder?.release() } catch (_: Exception) {}
+                callProbeRecorder = null
+                callProbeRunning = false
+                callProbeStopRequested = false
+                callProbeListener = null
+                removeCallProbeOverlay()
+            }
+        }, "katya-call-mic-probe").start()
+        return true
+    }
+
+    /** Returns only public Android capture metadata; no audio samples are retained. */
+    @androidx.annotation.RequiresApi(android.os.Build.VERSION_CODES.Q)
+    private fun describeCallProbeConfiguration(
+        config: android.media.AudioRecordingConfiguration
+    ): String {
+        val silenced = if (config.isClientSilenced) "SÍ" else "NO"
+        val source = when (config.audioSource) {
+            MediaRecorder.AudioSource.MIC -> "MIC"
+            MediaRecorder.AudioSource.VOICE_RECOGNITION -> "VOICE_RECOGNITION"
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION -> "VOICE_COMMUNICATION"
+            MediaRecorder.AudioSource.CAMCORDER -> "CAMCORDER"
+            MediaRecorder.AudioSource.UNPROCESSED -> "UNPROCESSED"
+            else -> "fuente ${config.audioSource}"
+        }
+        val device = config.audioDevice
+        val input = if (device == null) "entrada no informada" else {
+            val kind = when (device.type) {
+                android.media.AudioDeviceInfo.TYPE_BUILTIN_MIC -> "micrófono integrado"
+                android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth"
+                android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET -> "auriculares con cable"
+                android.media.AudioDeviceInfo.TYPE_USB_DEVICE,
+                android.media.AudioDeviceInfo.TYPE_USB_HEADSET -> "USB"
+                else -> "dispositivo tipo ${device.type}"
+            }
+            val name = device.productName?.toString()?.takeIf { it.isNotBlank() }
+            if (name == null) kind else "$kind ($name)"
+        }
+        return "Android · captura silenciada por política: $silenced · fuente: $source · entrada: $input"
+    }
+
+    private fun stopCallAudioProbeInternal() {
+        if (!callProbeRunning) return
+        callProbeStopRequested = true
+        try { callProbeRecorder?.stop() } catch (_: Exception) {}
+        callProbeListener?.invoke("Deteniendo la prueba…", true)
+    }
+
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        stopCallAudioProbeInternal()
+        removeCallProbeOverlay()
         if (activeInstance === this) activeInstance = null
         super.onDestroy()
     }

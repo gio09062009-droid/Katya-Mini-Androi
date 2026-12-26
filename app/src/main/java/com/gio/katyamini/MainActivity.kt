@@ -125,6 +125,7 @@ class MainActivity : ComponentActivity() {
                     onOpenNotificationSettings = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
                     onPairDevice = { pairDevice() },
                     onOpenAccessibilitySettings = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                    onOpenAudioDiagnostics = { startActivity(Intent(this, CallAudioLabActivity::class.java)) },
                     pairingStatus = pairingStatus.value
                 )
             }
@@ -274,6 +275,7 @@ class MainActivity : ComponentActivity() {
         onOpenNotificationSettings: () -> Unit,
         onPairDevice: () -> Unit,
         onOpenAccessibilitySettings: () -> Unit,
+        onOpenAudioDiagnostics: () -> Unit,
         pairingStatus: String
     ) {
         Column(
@@ -311,6 +313,14 @@ class MainActivity : ComponentActivity() {
                 }
                 Button(onClick = onOpenAccessibilitySettings) {
                     Text("Activar control y teclado")
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(onClick = onOpenAudioDiagnostics) {
+                    Text("Diagnóstico de audio")
                 }
             }
             Text(
