@@ -47,6 +47,8 @@ class CallAudioLabActivity : ComponentActivity() {
     private val meterStatus = mutableStateOf("El medidor no graba ni guarda audio.")
     private val meterConfigStatus = mutableStateOf("Estado de captura Android: todavía sin consultar.")
     private val meterRunning = mutableStateOf(false)
+    private val callProbeRunning = mutableStateOf(false)
+    private val callProbeStatus = mutableStateOf("La prueba de llamada no escucha hasta que la inicies manualmente.")
     @Volatile private var meterInProgress = false
     @Volatile private var meterStopRequested = false
     @Volatile private var recordedSamples: ShortArray? = null
@@ -69,6 +71,9 @@ class CallAudioLabActivity : ComponentActivity() {
     }
     private val meterPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startLiveMicMeter() else meterStatus.value = "No se concedió el permiso de micrófono."
+    }
+    private val callProbePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startCallAudioProbe() else callProbeStatus.value = "No se concedió el permiso de micrófono."
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -96,7 +101,23 @@ class CallAudioLabActivity : ComponentActivity() {
                     Button(onClick = { stopLiveMicMeter() }, enabled = meterRunning.value, modifier = Modifier.fillMaxWidth()) { Text("Detener medición") }
                     Text(meterStatus.value, color = Color(0xFFBDA7F5))
                     Text(meterConfigStatus.value, color = Color(0xFFD8CCF5))
-                    Button(onClick = { finish() }, enabled = !recordingState.value && !meterRunning.value && !playbackState.value, modifier = Modifier.fillMaxWidth()) { Text("Volver a Katya Mini") }
+                    Text("Prueba de escucha durante una llamada", color = Color(0xFFEDE5FF), style = MaterialTheme.typography.titleMedium)
+                    Text("Con una llamada activa y el altavoz encendido, esta prueba mide durante 20 segundos lo que recibe el micrófono del servicio de Accesibilidad. Avisá a la otra persona. No graba, guarda, transcribe ni envía audio.", color = Color(0xFFD8CCF5))
+                    Button(
+                        onClick = {
+                            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startCallAudioProbe()
+                            else callProbePermission.launch(Manifest.permission.RECORD_AUDIO)
+                        },
+                        enabled = !recordingState.value && !meterRunning.value && !playbackState.value && !callProbeRunning.value,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Probar micrófono durante llamada (20 s)") }
+                    Button(
+                        onClick = { KatyaKeyboardAccessibilityService.stopCallAudioProbe() },
+                        enabled = callProbeRunning.value,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Detener prueba de llamada") }
+                    Text(callProbeStatus.value, color = Color(0xFFBDA7F5))
+                    Button(onClick = { finish() }, enabled = !recordingState.value && !meterRunning.value && !playbackState.value && !callProbeRunning.value, modifier = Modifier.fillMaxWidth()) { Text("Volver a Katya Mini") }
                     Text(status.value, color = Color(0xFFBDA7F5))
                     if (confirmDeleteRecording.value) {
                         AlertDialog(
@@ -116,6 +137,22 @@ class CallAudioLabActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    private fun startCallAudioProbe() {
+        if (recordingInProgress || meterInProgress || playbackInProgress || callProbeRunning.value) return
+        callProbeStatus.value = "Comprobando servicio de Accesibilidad y estado de llamada…"
+        val started = KatyaKeyboardAccessibilityService.startCallAudioProbe { message, running ->
+            runOnUiThread {
+                callProbeStatus.value = message
+                callProbeRunning.value = running
+            }
+        }
+        if (started) {
+            callProbeRunning.value = true
+        } else if (!callProbeRunning.value) {
+            callProbeStatus.value = "No se inició. Verificá que Accesibilidad de Katya Mini esté activada y que haya una llamada en curso."
         }
     }
 
@@ -275,6 +312,7 @@ class CallAudioLabActivity : ComponentActivity() {
         stopRequested = true
         meterStopRequested = true
         playbackStopRequested = true
+        KatyaKeyboardAccessibilityService.stopCallAudioProbe()
         try { activeRecorder?.stop() } catch (_: Exception) {}
         try { activeMeterRecorder?.stop() } catch (_: Exception) {}
         try { activePlayer?.pause() } catch (_: Exception) {}
