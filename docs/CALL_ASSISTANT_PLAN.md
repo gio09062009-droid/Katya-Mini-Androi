@@ -11,7 +11,7 @@ Debe distinguir entre:
 - Decisiones sencillas previamente autorizadas (por ejemplo, proponer que vuelvan a llamar más tarde).
 - Compromisos, datos privados o decisiones importantes que requieren consultar a Giovanni.
 
-Katya no debe afirmar que es Giovanni ni ocultar que es una IA. Si se habilita transcripción o grabación, debe existir aviso y consentimiento adecuados; por defecto no se almacenará el contenido completo de llamadas.
+Katya no debe afirmar que es Giovanni ni ocultar que es una IA. Si se habilita transcripción o grabación, debe existir aviso y consentimiento adecuados; por defecto no se almacenará el contenido completo de llamadas.\n\n### Si Katya no puede resolver una solicitud\n\nUsará una política de respaldo en este orden: (1) intentará consultar a Giovanni por un canal disponible; (2) si no logra contactarlo, ofrecerá tomar un recado con los datos que la persona quiera dejar; (3) confirmará que el recado quedó registrado solo si el guardado fue exitoso y se despedirá educadamente. No inventará que contactó a Giovanni ni que guardó el recado. Si no existe un canal de consulta disponible, pasará directamente al recado. La atención automática tendrá un control visible para desactivarla inmediatamente.
 
 ## Hallazgos de plataforma
 
@@ -36,7 +36,7 @@ No implementar un botón que conteste automáticamente y luego simule que Katya 
 
 - La función está desactivada por defecto y se puede activar/desactivar manualmente.
 - Katya se identifica como IA al inicio de cada llamada.
-- Puede responder preguntas y tomar recados; las decisiones importantes se escalan a Giovanni.
+- Puede responder preguntas y tomar recados; las decisiones importantes se escalan a Giovanni.\n- Si no puede resolver una solicitud, intenta consultar a Giovanni; si no puede contactarlo, toma un recado y termina la llamada con cortesía.
 - No se almacena audio ni transcripción completa por defecto.
 - Si no hay audio bidireccional, Katya no contesta automáticamente ni presenta la función como operativa.
 - No se modifica `main` ni se fusiona esta rama sin autorización explícita.
