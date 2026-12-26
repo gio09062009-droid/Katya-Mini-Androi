@@ -21,6 +21,10 @@ Usará una política de respaldo en este orden: (1) intentará consultar a Giova
 
 Katya usará ambos canales: (1) una notificación interactiva para que Giovanni pueda responder por texto y (2) un aviso de voz de Katya para llamar su atención. La notificación incluirá contexto mínimo y acciones claras para responder o indicar que no está disponible. Si Giovanni no responde dentro del tiempo configurado, Katya seguirá el procedimiento de recado; no dejará a la persona esperando indefinidamente. El canal de voz no debe reproducir en público información privada.
 
+### Llamadas salientes por orden de Giovanni
+
+Cuando Giovanni dé una instrucción como «Katya, llamá a papá y avisale que hoy no voy a ir a casa», el objetivo es que Katya pueda iniciar la llamada al contacto elegido, identificarse como asistente de IA y transmitir el mensaje autorizado. Si la persona hace preguntas, Katya podrá escucharlas, pedir aclaraciones y registrarlas para Giovanni, sin inventar respuestas ni asumir compromisos no autorizados. Al terminar, le enviará a Giovanni un resumen con las preguntas y respuestas relevantes mediante notificación y, si está habilitado, aviso de voz. Si la persona plantea una decisión importante o pide información que Katya no tiene autorizada, Katya dirá que debe consultarlo y trasladará la pregunta a Giovanni. El resultado de la llamada (atendida, no atendida, mensaje transmitido o pendiente) debe informarse con precisión.
+
 ## Hallazgos de plataforma
 
 - Para gestionar llamadas celulares con la interfaz propia, Android requiere que la app solicite el rol de aplicación telefónica predeterminada y que implemente `InCallService`, además de las pantallas de llamada entrante y en curso.
@@ -45,7 +49,8 @@ No implementar un botón que conteste automáticamente y luego simule que Katya 
 
 - La función está desactivada por defecto y se puede activar/desactivar manualmente.
 - Katya se identifica como IA al inicio de cada llamada.
-- Puede responder preguntas y tomar recados; las decisiones importantes se escalan a Giovanni.
+- En llamadas entrantes, puede responder preguntas y tomar recados; las decisiones importantes se escalan a Giovanni.
+- En llamadas salientes solicitadas por Giovanni, transmite el mensaje autorizado, recoge las preguntas de la otra persona y se las comunica a Giovanni mediante notificación y aviso de voz; no inventa respuestas ni asume compromisos no autorizados.
 - Si no puede resolver una solicitud, intenta consultar a Giovanni mediante notificación y aviso de voz; si no puede contactarlo, toma un recado y termina la llamada con cortesía.
 - No se almacena audio ni transcripción completa por defecto.
 - Si no hay audio bidireccional, Katya no contesta automáticamente ni presenta la función como operativa.
