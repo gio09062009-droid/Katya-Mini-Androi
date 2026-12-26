@@ -36,18 +36,18 @@ Inspección de la rama de trabajo:
 - `minSdk`: 26.
 - `targetSdk`: 35.
 - El manifest actual ya declara RECORD_AUDIO y contiene un servicio de accesibilidad para funciones existentes; no se debe reutilizar ni ampliar ese servicio para llamadas sin una evaluación separada de alcance, aviso, consentimiento y seguridad.
-- No se modificaron el manifest, dependencias ni código Android en esta fase.
+- El diagnóstico local usa el permiso de micrófono ya declarado; no necesita permisos de llamadas ni acceso a contactos.
 
 ## Prototipo local preparado en la rama
 
-Se añadió `CallAudioLabActivity.kt` y un acceso **Diagnóstico de audio** en Katya Mini. Permite capturar tres segundos del micrófono y reproducirlos por el altavoz; el audio permanece en memoria, no se crea archivo ni se transmite. Esta prueba sirve para comprobar el micrófono y el altavoz normales del A05, pero **no prueba el audio de una llamada**. El código está en el PR borrador #4 y todavía requiere compilación/instalación y prueba física en el dispositivo.
+Se añadió `CallAudioLabActivity.kt` y un acceso **Diagnóstico de audio** en Katya Mini. Permite grabar hasta 60 segundos del micrófono, detener manualmente, guardar automáticamente un archivo WAV en el directorio privado de la app y reproducirlo. La grabación no se transmite ni se comparte. Al borrar los datos o desinstalar Katya Mini, el archivo privado se elimina. Esta prueba sirve para comprobar el micrófono y el altavoz normales del A05, pero **no prueba el audio de una llamada**. El código está en el PR borrador #4 y todavía requiere compilación/instalación y prueba física en el dispositivo.
 
 ## Decisión al cerrar la Fase 1
 
 - **SIM:** no implementar todavía auto-respuesta conversacional. La vía nativa pública no ofrece el audio bidireccional requerido a una app normal.
 - **WhatsApp:** no prometer integración de llamadas; solo considerar mecanismos oficiales si aparece una API pública adecuada.
 - **Gratis:** no se ha confirmado una solución de producción gratuita para atender llamadas SIM/WhatsApp existentes con conversación IA.
-- **Siguiente paso seguro:** prototipo técnico separado y manual, sin llamadas reales ni auto-respuesta: validar las capacidades de audio del dispositivo con tonos/voz de prueba local, comprobar rutas de micrófono/altavoz y documentar qué señales puede capturar una app normal. No guardar audio. Solo si la prueba ofrece resultados repetibles se evaluará un ensayo consentido con participantes conocidos.
+- **Siguiente paso seguro:** prototipo técnico separado y manual, sin llamadas reales ni auto-respuesta: validar micrófono y altavoz del dispositivo con voz de prueba local. La grabación se conserva solo en el almacenamiento privado de la app para que el usuario pueda escucharla; no se transmite. Solo si la prueba ofrece resultados repetibles se evaluará un ensayo consentido con participantes conocidos.
 
 ## Fuentes oficiales consultadas
 
