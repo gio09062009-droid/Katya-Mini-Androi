@@ -24,8 +24,8 @@ data class MemoryRecord(
  * Client for Katya's existing memory Worker.
  *
  * The session token is encrypted with a key held by Android Keystore.
- * This creates an Android-specific memory profile until account pairing
- * is implemented on the server; it does not yet share the Web profile.
+ * Device pairing claims a one-time code from Katya Web, so this client
+ * reads and writes the same user profile as the paired Web session.
  */
 class MemoryRepository(context: Context) {
     fun hasLinkedSession(): Boolean = readToken() != null && !preferences.getBoolean(REPAIR_REQUIRED_KEY, false)
