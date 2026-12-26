@@ -11,7 +11,7 @@ Debe distinguir entre:
 - Decisiones sencillas previamente autorizadas (por ejemplo, proponer que vuelvan a llamar más tarde).
 - Compromisos, datos privados o decisiones importantes que requieren consultar a Giovanni.
 
-Katya no debe afirmar que es Giovanni ni ocultar que es una IA. Si se habilita transcripción o grabación, debe existir aviso y consentimiento adecuados; por defecto no se almacenará el contenido completo de llamadas.
+Katya no debe afirmar que es Giovanni ni ocultar que es una IA. Si se habilita transcripción o grabación de llamadas, debe existir aviso y consentimiento adecuados; por defecto no se almacenará el contenido completo de llamadas.
 
 ### Si Katya no puede resolver una solicitud
 
@@ -39,7 +39,7 @@ No implementar un botón que conteste automáticamente y luego simule que Katya 
 ## Fases
 
 1. **Viabilidad de audio:** investigación documental inicial completada en `docs/PHASE1_AUDIO_FEASIBILITY.md`. La documentación pública no ofrece a una app normal acceso fiable al audio de ambos lados de llamadas SIM; WhatsApp tampoco documenta una API general de llamadas para terceros. No implementar auto-respuesta conversacional hasta validar una ruta real. No contratar servicios ni introducir pagos.
-2. **Prueba de audio local:** prototipo manual añadido en `CallAudioLabActivity.kt` y accesible desde el botón «Diagnóstico de audio». Captura tres segundos en memoria y reproduce localmente; falta compilar, instalar y probar físicamente en el A05. No realiza llamadas ni valida audio de llamadas.
+2. **Prueba de audio local:** prototipo manual en `CallAudioLabActivity.kt`, accesible desde «Diagnóstico de audio». Graba hasta 60 segundos, permite detener antes, guarda automáticamente un WAV en el almacenamiento privado de la app y permite reproducir la grabación incluso al volver a abrir el diagnóstico. El archivo no se transmite a Internet. Esta prueba solo comprueba micrófono y altavoz normales; no valida el audio de llamadas. Pendiente de compilación, instalación y prueba física en el A05.
 3. **Gestión SIM:** solo si una ruta bidireccional viable queda demostrada, evaluar solicitud opcional del rol de teléfono predeterminado, `InCallService`, notificaciones y UI de llamada; conservar la app telefónica actual del usuario si rechaza el rol.
 4. **Conversación:** conectar STT, motor de diálogo y TTS con límites de autonomía, identificación de IA, control de privacidad y manejo de errores.
 5. **WhatsApp:** investigar únicamente mecanismos oficialmente compatibles; no prometer control de llamadas de terceros.
@@ -52,6 +52,6 @@ No implementar un botón que conteste automáticamente y luego simule que Katya 
 - En llamadas entrantes, puede responder preguntas y tomar recados; las decisiones importantes se escalan a Giovanni.
 - En llamadas salientes solicitadas por Giovanni, transmite el mensaje autorizado, recoge las preguntas de la otra persona y se las comunica a Giovanni mediante notificación y aviso de voz; no inventa respuestas ni asume compromisos no autorizados.
 - Si no puede resolver una solicitud, intenta consultar a Giovanni mediante notificación y aviso de voz; si no puede contactarlo, toma un recado y termina la llamada con cortesía.
-- No se almacena audio ni transcripción completa por defecto.
+- No se almacena audio ni transcripción completa de llamadas por defecto.
 - Si no hay audio bidireccional, Katya no contesta automáticamente ni presenta la función como operativa.
 - No se modifica `main` ni se fusiona esta rama sin autorización explícita.
