@@ -38,6 +38,10 @@ Inspección de la rama de trabajo:
 - El manifest actual ya declara RECORD_AUDIO y contiene un servicio de accesibilidad para funciones existentes; no se debe reutilizar ni ampliar ese servicio para llamadas sin una evaluación separada de alcance, aviso, consentimiento y seguridad.
 - No se modificaron el manifest, dependencias ni código Android en esta fase.
 
+## Prototipo local preparado en la rama
+
+Se añadió `CallAudioLabActivity.kt` y un acceso **Diagnóstico de audio** en Katya Mini. Permite capturar tres segundos del micrófono y reproducirlos por el altavoz; el audio permanece en memoria, no se crea archivo ni se transmite. Esta prueba sirve para comprobar el micrófono y el altavoz normales del A05, pero **no prueba el audio de una llamada**. El código está en el PR borrador #4 y todavía requiere compilación/instalación y prueba física en el dispositivo.
+
 ## Decisión al cerrar la Fase 1
 
 - **SIM:** no implementar todavía auto-respuesta conversacional. La vía nativa pública no ofrece el audio bidireccional requerido a una app normal.
