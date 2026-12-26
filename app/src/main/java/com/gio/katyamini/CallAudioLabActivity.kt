@@ -170,6 +170,34 @@ class CallAudioLabActivity : ComponentActivity() {
         }, "katya-live-mic-meter").start()
     }
 
+    private fun describeRecordingConfiguration(config: AudioRecordingConfiguration): String {
+        val silenced = if (config.isClientSilenced) "SÍ" else "NO"
+        val source = when (config.audioSource) {
+            MediaRecorder.AudioSource.MIC -> "MIC"
+            MediaRecorder.AudioSource.VOICE_RECOGNITION -> "VOICE_RECOGNITION"
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION -> "VOICE_COMMUNICATION"
+            MediaRecorder.AudioSource.CAMCORDER -> "CAMCORDER"
+            MediaRecorder.AudioSource.UNPROCESSED -> "UNPROCESSED"
+            MediaRecorder.AudioSource.VOICE_CALL -> "VOICE_CALL"
+            MediaRecorder.AudioSource.VOICE_UPLINK -> "VOICE_UPLINK"
+            MediaRecorder.AudioSource.VOICE_DOWNLINK -> "VOICE_DOWNLINK"
+            else -> "código " + config.audioSource
+        }
+        val device = config.audioDevice
+        val deviceName = if (device == null) "no informado" else {
+            val kind = when (device.type) {
+                AudioDeviceInfo.TYPE_BUILTIN_MIC -> "micrófono integrado"
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "Bluetooth"
+                AudioDeviceInfo.TYPE_WIRED_HEADSET -> "auriculares con cable"
+                AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET -> "USB"
+                else -> "tipo " + device.type
+            }
+            val product = device.productName?.toString()?.takeIf { it.isNotBlank() }
+            if (product == null) kind else "$kind ($product)"
+        }
+        return "Android · captura silenciada por política: $silenced · fuente activa: $source · entrada: $deviceName. Esto no identifica por sí solo una llamada ni da acceso al audio remoto."
+    }
+
     private fun stopLiveMicMeter() { if (meterInProgress) { meterStopRequested = true; meterStatus.value = "Deteniendo medición…" } }
     override fun onDestroy() { stopRequested = true; meterStopRequested = true; super.onDestroy() }
 
