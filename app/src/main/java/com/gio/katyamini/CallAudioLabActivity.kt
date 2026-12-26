@@ -53,6 +53,12 @@ class CallAudioLabActivity : ComponentActivity() {
     private val recordingState = mutableStateOf(false)
     @Volatile private var recordingInProgress = false
     @Volatile private var stopRequested = false
+    private val playbackState = mutableStateOf(false)
+    @Volatile private var playbackInProgress = false
+    @Volatile private var playbackStopRequested = false
+    @Volatile private var activePlayer: AudioTrack? = null
+    @Volatile private var activeRecorder: AudioRecord? = null
+    @Volatile private var activeMeterRecorder: AudioRecord? = null
     private val recordingFile: File get() = File(filesDir, "katya_audio_diagnostic.wav")
     private val audioManager: AudioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
 
@@ -76,7 +82,9 @@ class CallAudioLabActivity : ComponentActivity() {
                         else recordingPermission.launch(Manifest.permission.RECORD_AUDIO)
                     }, enabled = !recordingState.value && !meterRunning.value, modifier = Modifier.fillMaxWidth()) { Text("Iniciar grabación (máx. 1 minuto)") }
                     Button(onClick = { stopRecording() }, enabled = recordingState.value, modifier = Modifier.fillMaxWidth()) { Text("Detener y guardar grabación") }
-                    Button(onClick = { playRecordedAudio() }, enabled = hasRecording.value && !recordingState.value && !meterRunning.value, modifier = Modifier.fillMaxWidth()) { Text("Reproducir audio guardado") }
+                    Button(onClick = { playRecordedAudio() }, enabled = hasRecording.value && !recordingState.value && !meterRunning.value && !playbackState.value, modifier = Modifier.fillMaxWidth()) { Text("Reproducir audio guardado") }
+                    Button(onClick = { stopPlayback() }, enabled = playbackState.value, modifier = Modifier.fillMaxWidth()) { Text("Detener reproducción") }
+                    Button(onClick = { deleteSavedRecording() }, enabled = hasRecording.value && !recordingState.value && !playbackState.value, modifier = Modifier.fillMaxWidth()) { Text("Eliminar grabación guardada") }
                     Text("Prueba de entrada del micrófono", color = Color(0xFFEDE5FF), style = MaterialTheme.typography.titleMedium)
                     Text("Medición de 20 segundos. No graba ni guarda voz: solo muestra el nivel que recibe el micrófono. Si probás durante una llamada, avisá a la otra persona y usá altavoz.", color = Color(0xFFD8CCF5))
                     Button(onClick = {
@@ -86,7 +94,7 @@ class CallAudioLabActivity : ComponentActivity() {
                     Button(onClick = { stopLiveMicMeter() }, enabled = meterRunning.value, modifier = Modifier.fillMaxWidth()) { Text("Detener medición") }
                     Text(meterStatus.value, color = Color(0xFFBDA7F5))
                     Text(meterConfigStatus.value, color = Color(0xFFD8CCF5))
-                    Button(onClick = { finish() }, enabled = !recordingState.value && !meterRunning.value, modifier = Modifier.fillMaxWidth()) { Text("Volver a Katya Mini") }
+                    Button(onClick = { finish() }, enabled = !recordingState.value && !meterRunning.value && !playbackState.value, modifier = Modifier.fillMaxWidth()) { Text("Volver a Katya Mini") }
                     Text(status.value, color = Color(0xFFBDA7F5))
                 }
             }
@@ -106,6 +114,7 @@ class CallAudioLabActivity : ComponentActivity() {
             var recordingCallback: AudioManager.AudioRecordingCallback? = null
             try {
                 recorder = AudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuffer * 2, sampleRate))
+                activeMeterRecorder = recorder
                 if (recorder.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException("AudioRecord no pudo inicializarse.")
                 val activeRecorder = recorder
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -161,6 +170,7 @@ class CallAudioLabActivity : ComponentActivity() {
                     try { recorder.unregisterAudioRecordingCallback(recordingCallback) } catch (_: Exception) {}
                 }
                 try { recorder?.release() } catch (_: Exception) {}
+                activeMeterRecorder = null
                 meterInProgress = false
                 runOnUiThread { meterRunning.value = false }
             }
@@ -219,8 +229,38 @@ class CallAudioLabActivity : ComponentActivity() {
         return "Android · captura silenciada por política: $silenced · fuente activa: $source · entrada: $deviceName. Esto no identifica por sí solo una llamada ni da acceso al audio remoto."
     }
 
-    private fun stopLiveMicMeter() { if (meterInProgress) { meterStopRequested = true; meterStatus.value = "Deteniendo medición…" } }
-    override fun onDestroy() { stopRequested = true; meterStopRequested = true; super.onDestroy() }
+    private fun stopLiveMicMeter() {
+        if (meterInProgress) {
+            meterStopRequested = true
+            try { activeMeterRecorder?.stop() } catch (_: Exception) {}
+            meterStatus.value = "Deteniendo medición…"
+        }
+    }
+
+    private fun deleteSavedRecording() {
+        if (recordingInProgress || playbackInProgress) return
+        stopPlayback()
+        val deleted = try { !recordingFile.exists() || recordingFile.delete() } catch (_: Exception) { false }
+        if (deleted) {
+            recordedSamples = null
+            hasRecording.value = false
+            status.value = "Grabación eliminada del almacenamiento privado de Katya Mini."
+        } else {
+            status.value = "No se pudo eliminar la grabación. Intentá nuevamente."
+        }
+    }
+
+    override fun onDestroy() {
+        stopRequested = true
+        meterStopRequested = true
+        playbackStopRequested = true
+        try { activeRecorder?.stop() } catch (_: Exception) {}
+        try { activeMeterRecorder?.stop() } catch (_: Exception) {}
+        try { activePlayer?.pause() } catch (_: Exception) {}
+        try { activePlayer?.flush() } catch (_: Exception) {}
+        try { activePlayer?.stop() } catch (_: Exception) {}
+        super.onDestroy()
+    }
 
     private fun startMicrophoneTest() {
         if (recordingInProgress || meterInProgress) return
@@ -234,6 +274,7 @@ class CallAudioLabActivity : ComponentActivity() {
             var recorder: AudioRecord? = null
             try {
                 recorder = AudioRecord(MediaRecorder.AudioSource.MIC, sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuffer * 2, sampleRate * 2))
+                activeRecorder = recorder
                 if (recorder.state != AudioRecord.STATE_INITIALIZED) throw IllegalStateException("AudioRecord no pudo inicializarse.")
                 val samples = ShortArray(sampleRate * maxDurationSeconds)
                 val chunk = ShortArray(1024)
@@ -267,6 +308,7 @@ class CallAudioLabActivity : ComponentActivity() {
                 runOnUiThread { status.value = "No se pudo completar la grabación: " + (error.message ?: "error desconocido") }
             } finally {
                 try { recorder?.release() } catch (_: Exception) {}
+                activeRecorder = null
                 recordingInProgress = false
                 runOnUiThread { recordingState.value = false }
             }
@@ -300,22 +342,75 @@ class CallAudioLabActivity : ComponentActivity() {
         } catch (_: Exception) { status.value = "No se pudo cargar la grabación anterior." }
     }
 
+    private fun stopPlayback() {
+        if (!playbackInProgress) return
+        playbackStopRequested = true
+        try { activePlayer?.stop() } catch (_: Exception) {}
+        playbackState.value = false
+        status.value = "Deteniendo reproducción…"
+    }
+
     private fun playRecordedAudio() {
+        if (playbackInProgress || recordingInProgress || meterInProgress) return
         val samples = recordedSamples ?: run { status.value = "Primero realizá una grabación."; return }
+        playbackInProgress = true
+        playbackStopRequested = false
+        playbackState.value = true
+        status.value = "Reproduciendo grabación guardada…"
         Thread({
             var player: AudioTrack? = null
             try {
-                val format = AudioFormat.Builder().setSampleRate(sampleRate).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
-                val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
-                player = AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(format).setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(samples.size * 2).build()
-                val written = player.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING)
-                if (written <= 0) throw IllegalStateException("No se pudo preparar la reproducción.")
+                val format = AudioFormat.Builder()
+                    .setSampleRate(sampleRate)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+                val attributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+                val minOutputBuffer = AudioTrack.getMinBufferSize(
+                    sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT
+                )
+                if (minOutputBuffer <= 0) throw IllegalStateException("No se pudo preparar la salida de audio.")
+                player = AudioTrack.Builder()
+                    .setAudioAttributes(attributes)
+                    .setAudioFormat(format)
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .setBufferSizeInBytes(maxOf(minOutputBuffer, 4096))
+                    .build()
+                activePlayer = player
+                if (player.state != AudioTrack.STATE_INITIALIZED) throw IllegalStateException("AudioTrack no pudo inicializarse.")
                 player.play()
-                Thread.sleep((samples.size * 1000L) / sampleRate + 250L)
-                runOnUiThread { status.value = "Reproducción finalizada. El archivo sigue guardado en este teléfono." }
+                var offset = 0
+                val chunkSize = 2048
+                while (offset < samples.size && !playbackStopRequested) {
+                    val count = minOf(chunkSize, samples.size - offset)
+                    val written = player.write(samples, offset, count, AudioTrack.WRITE_BLOCKING)
+                    if (written < 0) throw IllegalStateException("Error al reproducir audio: $written")
+                    if (written == 0) continue
+                    offset += written
+                }
+                if (!playbackStopRequested) {
+                    // Drain the stream so the final buffered samples are heard before completion.
+                    while (player.playbackHeadPosition.toLong() < samples.size.toLong() && !playbackStopRequested) {
+                        Thread.sleep(20)
+                    }
+                }
+                runOnUiThread {
+                    status.value = if (playbackStopRequested) "Reproducción detenida." else "Reproducción finalizada. El archivo sigue guardado en este teléfono."
+                }
             } catch (error: Exception) {
                 runOnUiThread { status.value = "No se pudo reproducir el audio: " + (error.message ?: "error desconocido") }
-            } finally { try { player?.stop() } catch (_: Exception) {}; try { player?.release() } catch (_: Exception) {} }
+            } finally {
+                try { player?.pause() } catch (_: Exception) {}
+                try { player?.flush() } catch (_: Exception) {}
+                try { player?.stop() } catch (_: Exception) {}
+                try { player?.release() } catch (_: Exception) {}
+                activePlayer = null
+                playbackInProgress = false
+                runOnUiThread { playbackState.value = false }
+            }
         }, "katya-local-audio-playback").start()
     }
 }
